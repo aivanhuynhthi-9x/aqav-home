@@ -512,6 +512,8 @@ $app.addEventListener('click', (e) => {
     const cat = s.split ? s.cat + '=' + (k - s.amt2) + '|' + s.cat2 + '=' + s.amt2 : s.cat;
     el.disabled = true; el.textContent = 'Đang lưu…';
     let det = s.detail.trim();
+    // Khoản trả góp: ghi chú luôn bắt đầu bằng "góp" để dò tổng góp ở mọi mục
+    if (/tra\s*gop|trả góp|installment|\bgóp\b/i.test(t.text + ' ' + (t.party || '') + ' ' + det) && !/^góp\b/i.test(det)) det = ('góp ' + (det.replace(/\bgóp\b\s*/i, '') || t.party || '')).trim();
     // Ghi chú chi bằng thẻ: tự thêm nguồn thẻ (VP/ UOB) nếu chị chưa ghi
     if (det && t.src === 'card' && !/\bVP\b|VPBank|UOB/i.test(det)) det += /uob/i.test((t.app || '') + ' ' + t.text) ? ' (UOB)' : ' (VP)';
     return call('confirmTx', s.row, cat, det).then((d) => { S.data = d; S.sheet = null; render(); toast('Đã xác nhận ✅'); });
