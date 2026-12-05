@@ -136,6 +136,31 @@ function calc(mo) {
 }
 
 /* ---------- Trang chủ ---------- */
+// Gộp ghi chú: bỏ trùng (không phân biệt hoa thường/ thứ tự chữ) → "Tiktok AQ x3"; mục chi cả 2 nguồn thì ghi "Card: … / Cash: …"
+function tidyNotes(list) {
+  const seen = {}, order = [];
+  list.forEach((s) => String(s).split(' · ').forEach((x) => {
+    x = x.trim(); if (!x) return;
+    const k = x.toLowerCase().replace(/[(),]/g, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+    if (!seen[k]) { seen[k] = { t: x, n: 0 }; order.push(k); }
+    seen[k].n++;
+  }));
+  return order.map((k) => seen[k].t + (seen[k].n > 1 ? ' x' + seen[k].n : '')).join(', ');
+}
+function noteOf(m) {
+  const mix = m.cash && m.card, c = tidyNotes(m.nCard), h = tidyNotes(m.nCash);
+  if (!mix) return [c, h].filter(Boolean).join(', ');
+  return [c ? 'Card: ' + c : '', h ? 'Cash: ' + h : ''].filter(Boolean).join('\n');
+}
+// Cảnh báo sót giao dịch: số dư VCB giữa 2 thông báo không khớp
+function gapsHtml(d) {
+  const g = (d.gaps || []);
+  if (!g.length) return '';
+  return '<div role="alert" style="display:flex;flex-direction:column;gap:4px;padding:12px 14px;background:#FDE6DC;border-radius:18px;color:#7A2A1A;font-size:14px;font-weight:700">' +
+    '<span>⚠️ Có thể thiếu giao dịch VCB (số dư không khớp)</span>' +
+    g.map((x) => '<span style="font-weight:600;font-size:13px">Lệch ' + (x.diff < 0 ? '−' : '+') + Math.abs(x.diff).toLocaleString('en-US') + ' · giữa ' + esc(x.from) + ' và ' + esc(x.to) + '</span>').join('') +
+    '<span style="font-weight:600;font-size:13px">Chị gửi ảnh thông báo vào chat AQAV\'s Home để em ghi bổ sung nha 📸</span></div>';
+}
 function home() {
   const d = S.data, mo = d.months[S.m], c = calc(mo);
   const left = c.std - c.chi, pct = Math.min(c.chi / (c.std || 1), 1) * 100;
@@ -170,6 +195,7 @@ function home() {
     '<img src="' + PIG.s2 + '" width="11" height="12" alt="" class="pg-pop" style="--dx:-29px;--dy:2px;left:82px;top:30px">' +
     '</button>' +
     '<div role="status" style="flex:1 1 auto;margin-bottom:30px;padding:12px 14px;background:#fff;border-radius:20px 20px 20px 6px;box-shadow:0 2px 10px rgba(80,55,20,.08);font-size:14px;font-weight:700;line-height:1.45;color:#4A2F1A">' + esc(msgs[S.msg % msgs.length]) + '</div></div>' +
+    gapsHtml(d) +
     (bcm ? '<button type="button" data-gobills="1" style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#FDE6DC;border:0;border-radius:18px;color:#7A2A1A;font-size:14px;font-weight:700;text-align:left;cursor:pointer"><span style="flex:1">📸 ' + bcm + ' đơn Shopee/ siêu thị chưa có bill, chị gửi ảnh cho em nha</span><span>›</span></button>' : '') +
     (pending ? '<button type="button" data-tab="tx" style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#FFF1DC;border:0;border-radius:18px;color:#6B3D05;font-size:14px;font-weight:700;text-align:left;cursor:pointer"><span style="flex:1">' + pending + ' giao dịch cần chị xác nhận mục chi</span><span>›</span></button>' : '') +
     '<div class="card"><span style="font-size:14px;font-weight:700;color:#6B6255">Tổng chi</span>' +
@@ -239,12 +265,12 @@ function plan() {
     // Gộp theo tên mục: 1 mục = 1 chuẩn (cộng chuẩn các dòng cùng tên), chi cash + card so với chuẩn chung
     const by = {}, order = [];
     mo.items.filter((it) => it.group === g && (it.val || g !== 'Phát sinh ngoài chuẩn')).forEach((it) => {
-      if (!by[it.name]) { by[it.name] = { name: it.name, val: 0, cash: 0, card: 0, notes: [], std: d.cats.filter((x) => x.name === it.name).reduce((a, x) => a + (x.std || 0), 0), srcs: d.cats.filter((x) => x.name === it.name).map((x) => x.src) }; order.push(it.name); }
+      if (!by[it.name]) { by[it.name] = { name: it.name, val: 0, cash: 0, card: 0, nCash: [], nCard: [], std: d.cats.filter((x) => x.name === it.name).reduce((a, x) => a + (x.std || 0), 0), srcs: d.cats.filter((x) => x.name === it.name).map((x) => x.src) }; order.push(it.name); }
       const m = by[it.name]; m.val += it.val; m[it.src === 'card' ? 'card' : 'cash'] += it.val;
-      if (it.note) m.notes.push((it.src === 'card' ? 'card: ' : 'cash: ') + it.note);
+      if (it.note) m[it.src === 'card' ? 'nCard' : 'nCash'].push(it.note);
     });
     const rows = order.map((n) => { const m = by[n], k = d.cats.find((x) => x.name === n);
-      return { name: n, val: m.val, std: m.std, cash: m.cash, card: m.card, src: m.cash && m.card ? 'mix' : (m.card ? 'card' : (m.cash ? 'cash' : (m.srcs[0] || 'cash'))), note: m.notes.join('\n') || (k ? k.note : '') }; });
+      return { name: n, val: m.val, std: m.std, cash: m.cash, card: m.card, src: m.cash && m.card ? 'mix' : (m.card ? 'card' : (m.cash ? 'cash' : (m.srcs[0] || 'cash'))), note: noteOf(m) || (k ? k.note : '') }; });
     const act = rows.reduce((a, r) => a + r.val, 0), std = rows.reduce((a, r) => a + (r.std || 0), 0);
     const sub = g === 'Phát sinh ngoài chuẩn' ? (act ? 'Vượt ' + fmt(act) : 'Còn 0') : (act > std ? 'Vượt ' + fmt(act - std) : 'Còn ' + fmt(std - act));
     html += sec(g, g, tint, act, std, sub, rows.length ? rows : [{ name: 'Chưa có khoản nào', src: 'cash', val: 0, std: null, note: '' }], act > std ? '#B5432F' : null);
@@ -396,11 +422,11 @@ function txList() {
     const dt = new Date(t.at), when = dt.getDate() + '/' + (dt.getMonth() + 1) + ' ' + String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0');
     const label = t.party || t.note || t.title || 'Giao dịch';
     const sub = /Đã xác nhận/.test(t.status) ? ((t.amount > 0 && !/^Thu /.test(t.cat) ? '↩ Hoàn – ' : '') + t.cat.replace(/=/g, ' ').replace(/\|/g, ' · ') + (t.detail ? ' · ' + t.detail : '')) : (t.status === 'Chờ xác nhận' ? (t.suggest ? 'Gợi ý: ' + t.suggest : 'Chưa có gợi ý, chạm để chọn mục') : t.status);
-    return '<button type="button" class="tx" data-tx="' + t.row + '"><span class="tag ' + (t.amount > 0 ? 'thu' : t.src) + '">' + (t.src === 'card' ? 'VPBank' : 'VCB') + '</span>' +
+    return '<button type="button" class="tx" data-tx="' + t.row + '"><span class="tag ' + (t.amount > 0 ? 'thu' : t.src) + '">' + (t.src === 'card' ? (/uob/i.test(t.app || '') ? 'UOB' : 'VPBank') : 'VCB') + '</span>' +
       '<span style="flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(label) + '</span><span class="muted">' + esc(when) + ' · ' + esc(sub) + '</span></span>' +
       '<span class="num" style="color:' + (t.amount > 0 ? '#1F6B43' : '#2B2620') + '">' + (t.amount > 0 ? '+' : '−') + Math.abs(t.amount).toLocaleString('en-US') + '</span></button>';
   }).join('') || '<div class="card"><span class="muted">Chưa có giao dịch nào ở mục này 🐷</span></div>';
-  return '<div><span class="kick">Từ thông báo VCB/ VPBank</span><h1>Giao dịch</h1></div><div class="chips">' + fl + '</div>' + items +
+  return '<div><span class="kick">Từ thông báo VCB/ VPBank</span><h1>Giao dịch</h1></div>' + gapsHtml(d) + '<div class="chips">' + fl + '</div>' + items +
     '<button type="button" class="btn ghost" data-act="reload">Tải lại giao dịch mới</button>';
 }
 
@@ -468,7 +494,10 @@ $app.addEventListener('click', (e) => {
     const s = S.sheet, t = S.data.inbox.find((x) => x.row === s.row), k = Math.round(Math.abs(t.amount) / 1000);
     const cat = s.split ? s.cat + '=' + (k - s.amt2) + '|' + s.cat2 + '=' + s.amt2 : s.cat;
     el.disabled = true; el.textContent = 'Đang lưu…';
-    return call('confirmTx', s.row, cat, s.detail.trim()).then((d) => { S.data = d; S.sheet = null; render(); toast('Đã xác nhận ✅'); });
+    let det = s.detail.trim();
+    // Ghi chú chi bằng thẻ: tự thêm nguồn thẻ (VP/ UOB) nếu chị chưa ghi
+    if (det && t.src === 'card' && !/\bVP\b|VPBank|UOB/i.test(det)) det += /uob/i.test((t.app || '') + ' ' + t.text) ? ' (UOB)' : ' (VP)';
+    return call('confirmTx', s.row, cat, det).then((d) => { S.data = d; S.sheet = null; render(); toast('Đã xác nhận ✅'); });
   }
 });
 $app.addEventListener('input', (e) => {
