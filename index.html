@@ -164,6 +164,20 @@ function tidyNotes(list) {
   }));
   return order.map((k) => seen[k].t + (seen[k].n > 1 ? ' x' + seen[k].n : '')).join(', ');
 }
+// Khoản hoàn tự đặt tên riêng (VD "Hoàn AQ Tiktok −538") → bù vào khoản chi tương ứng; hoàn đủ thì bỏ cả 2 dòng cho gọn
+function cleanRefunds(rows) {
+  const key = (n) => String(n).toLowerCase().replace(/hoàn|hoan/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/).filter(Boolean).sort().join(' ');
+  const neg = rows.filter((r) => r.val < 0);
+  neg.forEach((r) => {
+    const pos = rows.filter((x) => x.val > 0 && x !== r);
+    const t = pos.find((x) => x.val === -r.val && key(x.name) === key(r.name)) || pos.find((x) => key(x.name) === key(r.name)) || pos.find((x) => x.val === -r.val);
+    if (!t) return;
+    t.val += r.val; if (t.cash != null) { if (t.card >= -r.val) t.card += r.val; else t.cash += r.val; }
+    r.val = 0; r._gone = true;
+    if (t.val === 0) t._gone = true;
+  });
+  return rows.filter((r) => !r._gone);
+}
 function noteOf(m) {
   const mix = m.cash && m.card, c = tidyNotes(m.nCard), h = tidyNotes(m.nCash);
   if (!mix) return [c, h].filter(Boolean).join(', ');
@@ -286,8 +300,8 @@ function plan() {
       const m = by[it.name]; m.val += it.val; m[it.src === 'card' ? 'card' : 'cash'] += it.val;
       if (it.note) m[it.src === 'card' ? 'nCard' : 'nCash'].push(it.note);
     });
-    const rows = order.map((n) => { const m = by[n], k = d.cats.find((x) => x.name === n);
-      return { name: n, val: m.val, std: m.std, cash: m.cash, card: m.card, src: m.cash && m.card ? 'mix' : (m.card ? 'card' : (m.cash ? 'cash' : (m.srcs[0] || 'cash'))), note: noteOf(m) || (k ? k.note : '') }; });
+    const rows = cleanRefunds(order.map((n) => { const m = by[n], k = d.cats.find((x) => x.name === n);
+      return { name: n, val: m.val, std: m.std, cash: m.cash, card: m.card, src: m.cash && m.card ? 'mix' : (m.card ? 'card' : (m.cash ? 'cash' : (m.srcs[0] || 'cash'))), note: noteOf(m) || (k ? k.note : '') }; }));
     const act = rows.reduce((a, r) => a + r.val, 0), std = rows.reduce((a, r) => a + (r.std || 0), 0);
     const sub = g === 'Phát sinh ngoài chuẩn' ? (act ? 'Vượt ' + fmt(act) : 'Còn 0') : (act > std ? 'Vượt ' + fmt(act - std) : 'Còn ' + fmt(std - act));
     html += sec(g, g, tint, act, std, sub, rows.length ? rows : [{ name: 'Chưa có khoản nào', src: 'cash', val: 0, std: null, note: '' }], act > std ? '#B5432F' : null);
