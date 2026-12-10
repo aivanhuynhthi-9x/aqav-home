@@ -342,13 +342,22 @@ const ST_RE = /siêu thị|sieu thi|co\.?op|coopsmile|bhx|bach hoa|bách hóa|wi
 function billKy(b) { const [y, m, dd] = b.date.split('-').map(Number); let ky = y, km = m; if (b.src === 'card' && dd >= 25) { km++; if (km > 12) { km = 1; ky++; } } return ky + '-' + km; }
 function billCheck(d) {
   const key = d.months[curIndex(d)].key, sh = d.shop || { bills: [] };
-  const txs = d.inbox.filter((t) => t.key === key && t.amount && !/không tính|Trùng/.test(t.status + ' ' + t.suggest) &&
+  const txs = d.inbox.filter((t) => t.key === key && t.amount && !/không tính|Trùng/.test(t.status + ' ' + t.suggest) && !/^Thu /.test(t.cat || t.suggest) &&
     (/shopee/i.test(t.party + ' ' + t.text) || ST_RE.test(t.party + ' ' + t.text) || /^Siêu thị/.test(t.cat || t.suggest)));
   // hoàn tiền Shopee: bỏ cặp chi/ hoàn cùng số tiền
   const spend = txs.filter((t) => t.amount < 0), refunds = txs.filter((t) => t.amount > 0), left = [];
   spend.forEach((t) => { const i = refunds.findIndex((r) => r.amount === -t.amount); if (i >= 0) refunds.splice(i, 1); else left.push(t); });
   const bills = (sh.billGroups || sh.bills).filter((b) => billKy(b) === key), used = {}, missing = [];
   left.forEach((t) => { const b = bills.find((x) => !used[x.id] && Math.abs((x.total || 0) - (-t.amount)) <= 1); if (b) used[b.id] = t; else missing.push(t); });
+  // Bill trả bằng 2 khoản cùng ngày (VD quẹt thẻ 19k + voucher 300k) → cộng 2 khoản để khớp tổng bill
+  bills.filter((x) => !used[x.id]).forEach((x) => {
+    const bd = new Date(String(x.date || '').slice(0, 10) + 'T12:00:00+07:00').getTime();
+    const same = missing.filter((t) => t.at && Math.abs(new Date(t.at).getTime() - bd) <= 36 * 3600e3);
+    for (let i = 0; i < same.length; i++) for (let j = i + 1; j < same.length; j++) {
+      if (used[x.id]) return;
+      if (Math.abs((x.total || 0) + same[i].amount + same[j].amount) <= 1) { used[x.id] = same[i]; [same[i], same[j]].forEach((t) => missing.splice(missing.indexOf(t), 1)); }
+    }
+  });
   const total = left.reduce((a, t) => a - t.amount, 0) - refunds.reduce((a, t) => a + t.amount, 0);
   const miss = missing.reduce((a, t) => a - t.amount, 0);
   return { key, missing, used, total, miss, billed: Math.max(0, total - miss), extra: bills.filter((b) => !used[b.id]) };
