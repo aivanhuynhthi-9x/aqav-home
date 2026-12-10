@@ -150,6 +150,14 @@ function curIndex(d) {
 }
 
 /* ---------- tính toán 1 tháng ---------- */
+// Chi card tách theo thẻ để dò với app ngân hàng: UOB = giao dịch thẻ UOB đã xác nhận trong tháng (nhập tay, có chữ UOB);
+// VPBank = phần card còn lại (gồm cả khoản trả góp tự ghi đầu tháng)
+function cardSplit(d, mo, c) {
+  const uob = (d.inbox || []).filter((t) => t.key === mo.key && t.src === 'card' && /Đã xác nhận/.test(t.status) && /uob/i.test((t.app || '') + ' ' + (t.bank || '')))
+    .reduce((a, t) => a - (Number(t.amount) || 0), 0) / 1000;
+  const u = Math.round(uob);
+  return { uob: u, vp: Math.round(c.card - u) };
+}
 function calc(mo) {
   const cats = S.data.cats;
   const std = cats.filter((c) => c.group !== 'Phát sinh ngoài chuẩn').reduce((a, c) => a + c.std, 0);
@@ -317,7 +325,9 @@ function plan() {
   });
   const t = (label, val, plan, bold, color) => '<div class="row" style="font-size:14px"><span style="white-space:nowrap;font-weight:' + (bold ? 800 : 600) + ';color:' + (bold ? '#2B2620' : '#6B6255') + (bold ? '' : ';padding-left:8px') + '">' + label + '</span><span><span class="num" style="color:' + color + '">' + fmt(val) + '</span>' + (plan != null ? '<span class="muted"> / ' + fmt(plan) + '</span>' : '') + '</span></div>';
   html += '<div class="card">' + t('Chi tháng (card + cash)', c.chi, c.std, true, c.chi > c.std ? '#B5432F' : '#2B2620') + t('· cash', c.cash, null, false, '#8A4B0E') + t('· card', c.card, null, false, '#2449A8') +
-    t('💳 Quỹ thẻ', c.fund, null, true, '#2449A8') + t(c.thieu > 0 ? '· còn thiếu, cần chuyển thêm' : '· đủ tiền trả thẻ ✅', c.thieu, null, false, c.thieu > 0 ? '#B5432F' : '#1F6B43') +
+    t('💳 Quỹ thẻ', c.fund, null, true, '#2449A8') +
+    (mo.fromApp ? (() => { const k = cardSplit(d, mo, c); return t('· chi thẻ VPBank', k.vp, null, false, '#2449A8') + t('· chi thẻ UOB', k.uob, null, false, '#2449A8'); })() : '') +
+    t(c.thieu > 0 ? '· còn thiếu, cần chuyển thêm' : '· đủ tiền trả thẻ ✅', c.thieu, null, false, c.thieu > 0 ? '#B5432F' : '#1F6B43') +
     t('Còn lại (đầu tháng − chi)', c.con, 32000 - c.std, true, c.con < 0 ? '#B5432F' : '#1F6B43') + '</div>';
   if (mo.fromApp) html += '<div class="card"><h2>Nhập tay tháng này</h2><span class="muted">Dùng cho lương, góp nhà… khi không có thông báo ngân hàng. Số nhập tay được ưu tiên hơn số tự cộng.</span>' +
     '<label class="f">Lương AV (nghìn đ)<input type="number" inputmode="numeric" id="in-luong" value="' + (mo.manual && mo.manual.luong != null ? mo.manual.luong : '') + '" placeholder="VD: 37000"></label>' +
