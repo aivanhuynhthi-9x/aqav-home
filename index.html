@@ -350,7 +350,10 @@ function billCheck(d) {
   const spend = txs.filter((t) => t.amount < 0), refunds = txs.filter((t) => t.amount > 0), left = [];
   spend.forEach((t) => { const i = refunds.findIndex((r) => r.amount === -t.amount); if (i >= 0) refunds.splice(i, 1); else left.push(t); });
   const bills = (sh.billGroups || sh.bills).filter((b) => billKy(b) === key), used = {}, missing = [];
-  left.forEach((t) => { const b = bills.find((x) => !used[x.id] && Math.abs((x.total || 0) - (-t.amount)) <= 1); if (b) used[b.id] = t; else missing.push(t); });
+  // Khoản bị ghi đè tháng (VD quẹt 24/11 nhưng tính T12) → bill nằm kỳ khác: cho khớp thêm bill cùng số tiền trong ±3 ngày quanh ngày quẹt
+  const near = (x, t) => t.at && Math.abs(new Date(String(x.date || '').slice(0, 10) + 'T12:00:00+07:00').getTime() - new Date(t.at).getTime()) <= 3 * 864e5;
+  const allBills = sh.billGroups || sh.bills;
+  left.forEach((t) => { const ok = (x) => !used[x.id] && Math.abs((x.total || 0) - (-t.amount)) <= 1; const b = bills.find(ok) || allBills.find((x) => ok(x) && near(x, t)); if (b) used[b.id] = t; else missing.push(t); });
   // Bill trả bằng 2 khoản cùng ngày (VD quẹt thẻ 19k + voucher 300k) → cộng 2 khoản để khớp tổng bill
   bills.filter((x) => !used[x.id]).forEach((x) => {
     const bd = new Date(String(x.date || '').slice(0, 10) + 'T12:00:00+07:00').getTime();
