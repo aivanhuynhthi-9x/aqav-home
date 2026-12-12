@@ -1,0 +1,20 @@
+{
+  "name": "zalo-assistant",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Trợ lý ảo quản lý công việc qua Zalo",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "dotenv": "^16.6.1",
+    "zca-js": "^2.4.0",
+    "zod": "^4.0.0"
+  }
+}
