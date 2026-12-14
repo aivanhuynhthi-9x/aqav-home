@@ -340,8 +340,10 @@ function plan() {
     // Gộp theo tên mục: 1 mục = 1 chuẩn (cộng chuẩn các dòng cùng tên), chi cash + card so với chuẩn chung
     const by = {}, order = [];
     mo.items.filter((it) => it.group === g && (it.val || g !== 'Phát sinh ngoài chuẩn')).forEach((it) => {
-      if (!by[it.name]) { by[it.name] = { name: it.name, val: 0, cash: 0, card: 0, nCash: [], nCard: [], std: d.cats.filter((x) => x.name === it.name).reduce((a, x) => a + (x.std || 0), 0), srcs: d.cats.filter((x) => x.name === it.name).map((x) => x.src) }; order.push(it.name); }
-      const m = by[it.name]; m.val += it.val; m[it.src === 'card' ? 'card' : 'cash'] += it.val;
+      // Phát sinh: "Sn Bim (UOB)" và "Sn Bim" là 1 khoản → bỏ đuôi nguồn (UOB)/(VP), gộp không phân biệt hoa thường; cash/card hiện riêng
+      const PS = g === 'Phát sinh ngoài chuẩn', disp = PS ? it.name.replace(/\s*\((UOB|VP|VPBank|card|cash)\)\s*$/i, '').trim() : it.name, key = PS ? disp.toLowerCase() : it.name;
+      if (!by[key]) { by[key] = { name: disp, val: 0, cash: 0, card: 0, nCash: [], nCard: [], std: d.cats.filter((x) => x.name === it.name).reduce((a, x) => a + (x.std || 0), 0), srcs: d.cats.filter((x) => x.name === it.name).map((x) => x.src) }; order.push(key); }
+      const m = by[key]; m.val += it.val; m[it.src === 'card' ? 'card' : 'cash'] += it.val;
       // Tháng app tự tính: ghi chú lấy từ từng giao dịch (kèm số tiền); giữ thêm phần server có mà giao dịch không có (VD "góp DMX" tự ghi)
       let note = it.note;
       if (TXN && g !== 'Phát sinh ngoài chuẩn') {
@@ -351,8 +353,8 @@ function plan() {
       }
       if (note) m[it.src === 'card' ? 'nCard' : 'nCash'].push(note);
     });
-    const rows = cleanRefunds(order.map((n) => { const m = by[n], k = d.cats.find((x) => x.name === n);
-      return { name: n, val: m.val, std: m.std, cash: m.cash, card: m.card, src: m.cash && m.card ? 'mix' : (m.card ? 'card' : (m.cash ? 'cash' : (m.srcs[0] || 'cash'))), note: noteOf(m) || (k ? k.note : '') }; }));
+    const rows = cleanRefunds(order.map((n) => { const m = by[n], k = d.cats.find((x) => x.name === m.name);
+      return { name: m.name, val: m.val, std: m.std, cash: m.cash, card: m.card, src: m.cash && m.card ? 'mix' : (m.card ? 'card' : (m.cash ? 'cash' : (m.srcs[0] || 'cash'))), note: noteOf(m) || (k ? k.note : '') }; }));
     const act = rows.reduce((a, r) => a + r.val, 0), std = rows.reduce((a, r) => a + (r.std || 0), 0);
     const sub = g === 'Phát sinh ngoài chuẩn' ? (act ? 'Vượt ' + fmt(act) : 'Còn 0') : (act > std ? 'Vượt ' + fmt(act - std) : 'Còn ' + fmt(std - act));
     html += sec(g, g, tint, act, std, sub, rows.length ? rows : [{ name: 'Chưa có khoản nào', src: 'cash', val: 0, std: null, note: '' }], act > std ? '#B5432F' : null);
