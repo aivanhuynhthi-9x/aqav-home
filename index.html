@@ -196,6 +196,30 @@ function cleanRefunds(rows) {
   });
   return rows.filter((r) => !r._gone);
 }
+// Ghi chú từng khoản kèm số tiền (nghìn đ), gộp khoản trùng tên: "Mực bút 95 x2", "hoàn Shopee 62"
+function shortParty(p) { p = String(p || '').replace(/^.*\*/, '').split(/\s+-\s+|_/)[0].trim(); return p ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : ''; }
+function txNotes(d, key) {
+  const map = {};
+  d.inbox.filter((t) => t.key === key && /Đã xác nhận/.test(t.status) && t.cat && !/^Thu |^Góp nhà$/.test(t.cat)).forEach((t) => {
+    const k = Math.round(Math.abs(t.amount) / 1000), back = t.amount > 0;
+    const parts = t.cat.indexOf('=') !== -1 ? t.cat.split('|').map((p) => { const a = p.split('='); return [a[0], Math.round(Number(a[1]) || 0)]; }) : [[t.cat, k]];
+    parts.forEach(([c, v]) => {
+      if (c === 'Phát sinh') return;
+      const id = c + '|' + (t.src === 'card' ? 'card' : 'cash');
+      (map[id] = map[id] || []).push({ nm: t.detail || shortParty(t.party) || c, v, back });
+    });
+  });
+  const out = {};
+  Object.keys(map).forEach((id) => {
+    const L = map[id];
+    // Khoản hoàn cùng số tiền với 1 khoản chi trong mục → bù trừ, bỏ cả 2 khỏi ghi chú
+    L.filter((x) => x.back).forEach((r) => { const s = L.find((x) => !x.back && !x._off && x.v === r.v); if (s) { s._off = r._off = true; } });
+    const g = {}, order = [];
+    L.filter((x) => !x._off).forEach((x) => { const nm = (x.back ? 'hoàn ' : '') + x.nm, kk = nm.toLowerCase(); if (!g[kk]) { g[kk] = { t: nm, v: 0, n: 0 }; order.push(kk); } g[kk].v += x.v; g[kk].n++; });
+    out[id] = order.map((kk) => g[kk].t + ' ' + g[kk].v.toLocaleString('en-US') + (g[kk].n > 1 ? ' x' + g[kk].n : '')).join(' · ');
+  });
+  return out;
+}
 function noteOf(m) {
   const mix = m.cash && m.card, c = tidyNotes(m.nCard), h = tidyNotes(m.nCash);
   if (!mix) return [c, h].filter(Boolean).join(', ');
@@ -311,13 +335,21 @@ function plan() {
   let html = '<div><span class="kick">Chi tiêu theo chuẩn</span><h1>' + esc(mo.label) + '</h1></div><div class="chips" role="group" aria-label="Chọn tháng">' + chips + '</div>' +
     (mo.fromApp ? '<span class="muted">Card: kỳ 25 → 24 · Cash: theo tháng lịch (từ ngày 1) · số tự cộng từ các giao dịch đã xác nhận</span>' : '<span class="muted">Số liệu lấy từ tab Claude trong Google Sheet</span>');
   html += sec('thu', 'Tổng đầu tháng', '#EAF5EE', c.dau, 32000, 'Lương + Thu AQ + Thu khác − Góp nhà', thuRows, c.dau < 0 ? '#B5432F' : '#1F6B43');
+  const TXN = mo.fromApp ? txNotes(d, mo.key) : null;
   GROUPS.forEach(([g, tint]) => {
     // Gộp theo tên mục: 1 mục = 1 chuẩn (cộng chuẩn các dòng cùng tên), chi cash + card so với chuẩn chung
     const by = {}, order = [];
     mo.items.filter((it) => it.group === g && (it.val || g !== 'Phát sinh ngoài chuẩn')).forEach((it) => {
       if (!by[it.name]) { by[it.name] = { name: it.name, val: 0, cash: 0, card: 0, nCash: [], nCard: [], std: d.cats.filter((x) => x.name === it.name).reduce((a, x) => a + (x.std || 0), 0), srcs: d.cats.filter((x) => x.name === it.name).map((x) => x.src) }; order.push(it.name); }
       const m = by[it.name]; m.val += it.val; m[it.src === 'card' ? 'card' : 'cash'] += it.val;
-      if (it.note) m[it.src === 'card' ? 'nCard' : 'nCash'].push(it.note);
+      // Tháng app tự tính: ghi chú lấy từ từng giao dịch (kèm số tiền); giữ thêm phần server có mà giao dịch không có (VD "góp DMX" tự ghi)
+      let note = it.note;
+      if (TXN && g !== 'Phát sinh ngoài chuẩn') {
+        const tn = TXN[it.name + '|' + it.src] || '', low = tn.toLowerCase();
+        const extra = String(it.note || '').split(' · ').map((x) => x.trim()).filter((x) => x && !/^hoàn /.test(x) && low.indexOf(x.toLowerCase()) === -1);
+        note = [tn].concat(extra).filter(Boolean).join(' · ');
+      }
+      if (note) m[it.src === 'card' ? 'nCard' : 'nCash'].push(note);
     });
     const rows = cleanRefunds(order.map((n) => { const m = by[n], k = d.cats.find((x) => x.name === n);
       return { name: n, val: m.val, std: m.std, cash: m.cash, card: m.card, src: m.cash && m.card ? 'mix' : (m.card ? 'card' : (m.cash ? 'cash' : (m.srcs[0] || 'cash'))), note: noteOf(m) || (k ? k.note : '') }; }));
