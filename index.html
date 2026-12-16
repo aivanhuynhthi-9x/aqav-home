@@ -167,7 +167,9 @@ function calc(mo) {
   mo.items.forEach((it) => { if (it.src === 'card') card += it.val; else cash += it.val; });
   const chi = cash + card, dau = mo.luong + mo.aq + mo.khac - mo.gop;
   const fund = mo.fund == null ? card : mo.fund;
-  return { std, cash, card, chi, dau, con: dau - chi, fund, thieu: Math.max(card - fund, 0), thu: mo.luong + mo.aq + mo.khac };
+  // Cashback UOB trừ thẳng vào số phải trả thẻ → tiền cần có trong Quỹ thẻ = thẻ đã quẹt − cashback
+  let back = 0; try { if (mo.fromApp) back = cardSplit(S.data, mo, { card }).back || 0; } catch (e) {}
+  return { std, cash, card, chi, dau, con: dau - chi, fund, back, thieu: Math.max(card - back - fund, 0), thu: mo.luong + mo.aq + mo.khac };
 }
 
 /* ---------- Trang chủ ---------- */
@@ -280,7 +282,7 @@ function home() {
     '<div class="row"><span style="font-size:14px;font-weight:700;color:#6B6255">Tổng còn lại</span><span class="num" style="font-size:26px;color:' + (c.con < 0 ? '#B5432F' : '#1F6B43') + '">' + fmt(c.con) + '</span></div>' +
     '<div style="display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:14px;background:#EEF3FB">' +
     '<div class="row" style="font-size:13px;font-weight:800;color:#24407A"><span>💳 Quỹ thẻ</span><span class="num">' + fmt(c.fund) + '</span></div>' +
-    '<span style="font-size:12px;font-weight:700;color:' + (c.thieu > 0 ? '#9C3523' : '#1F6B43') + '">' + (c.thieu > 0 ? 'Thẻ đã quẹt ' + fmt(c.card) + ', còn thiếu ' + fmt(c.thieu) + ' chưa chuyển vào TK VPBank' : 'Đủ tiền trả thẻ ✅') + '</span></div>' +
+    '<span style="font-size:12px;font-weight:700;color:' + (c.thieu > 0 ? '#9C3523' : '#1F6B43') + '">' + (c.thieu > 0 ? 'Thẻ phải trả ' + fmt(c.card - (c.back || 0)) + ', còn thiếu ' + fmt(c.thieu) + ' chưa chuyển vào TK VPBank' : 'Đủ tiền trả thẻ ✅') + '</span></div>' +
     (mo.fromApp ? '<span class="muted">Kỳ thẻ 25/' + (((+mo.key.split('-')[1]) + 10) % 12 + 1) + ' → 24/' + mo.key.split('-')[1] + ' · cash theo tháng ' + mo.key.split('-')[1] + '</span>' : '') + '</div>' +
     '<div class="card"><h2>Biến động các tháng</h2>' +
     '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;font-size:11px;font-weight:700;color:#5A5145;white-space:nowrap"><span>● <span style="color:#2E8B57">Tổng thu</span></span><span><span style="color:#D64545">■</span> Chi tiêu</span><span><span style="color:#3B6FD8">■</span> Còn lại</span><span>┄ Chuẩn ' + fmt(c.std) + '</span></div>' +
