@@ -406,8 +406,9 @@ function billCheck(d) {
 
 /* ---------- Mua sắm ---------- */
 const SHOP_TYPES = { 'Thực phẩm': '#3F6FB8', 'Home care': '#1F6B43', 'Personal care': '#9A3C87', 'Quần áo': '#A85A12', 'Đồ dùng': '#6B4A25', 'Đồ khô': '#7A6200', 'Đồ dùng Bông Bơ': '#B5432F' };
-const GROUP_COLORS = { 'Bông Bơ': '#B5432F', 'Nhà cửa': '#6B4A25', 'Cây & vườn': '#3E7A2E', 'Thú cưng': '#8A6A00', 'Quần áo & phụ kiện': '#A85A12', 'Điện tử & thiết bị': '#3D4A8A' };
-const typeColor = (t) => SHOP_TYPES[t] || GROUP_COLORS[t] || '#6B6255';
+const GROUP_COLORS = { 'Bông Bơ': '#B5432F', 'Nhà cửa': '#6B4A25', 'Cây & vườn': '#3E7A2E', 'Thú cưng': '#8A6A00', 'Quần áo & phụ kiện': '#A85A12', 'Điện tử & thiết bị': '#6D5BA8' };
+const EXTRA_COLORS = ['#C2410C', '#0F766E', '#7C3AED', '#B45309', '#BE185D', '#4D7C0F', '#475569', '#9F1239'];
+const typeColor = (t) => SHOP_TYPES[t] || GROUP_COLORS[t] || (t ? EXTRA_COLORS[[...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % EXTRA_COLORS.length] : '#6B6255');
 const mLabel = (idx) => 'T' + (idx % 12 + 1);
 function shopOff(idx) { try { return JSON.parse(localStorage.getItem('aqav-shop-off-' + idx) || '{}'); } catch (e) { return {}; } }
 function shop() {
@@ -455,13 +456,20 @@ function shop() {
     const yr = Math.floor(PLAN / 12), months = []; for (let i = 0; i < 12; i++) months.push(yr * 12 + i);
     const totals = months.map((m) => info.reduce((a, it) => a + (it.buys[m] || 0), 0));
     const maxT = Math.max(1, ...totals);
+    const chartTypes = info.map((it) => it.type).filter((t, i, a) => t && a.indexOf(t) === i && months.some((m) => info.some((x) => x.type === t && x.buys[m])));
     const top = months.map((m, i) => ({ m, v: totals[i] })).filter((x) => x.m < PLAN && x.v).sort((a, b) => b.v - a.v).slice(0, 2);
     const topName = (m) => { const b = info.filter((it) => it.buys[m]).sort((a, c) => c.buys[m] - a.buys[m])[0]; return b ? ' (' + b.name.toLowerCase() + ')' : ''; };
     html += '<div class="card"><span style="font-size:15px;font-weight:800">Mua sắm theo tháng · ' + yr + '</span>' +
-      '<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;align-items:end;height:120px">' + months.map((m, i) =>
-        '<span title="' + mLabel(m) + ': ' + fmt(totals[i]) + (m === PLAN ? ' (đang chạy)' : '') + '" style="display:flex;flex-direction:column;justify-content:flex-end;height:120px"><span style="display:block;width:100%;height:' + Math.max(Math.round(totals[i] / maxT * 110), 2) + 'px;border-radius:4px 4px 0 0;' + (m >= PLAN ? 'background:repeating-linear-gradient(45deg,#9DB6E6,#9DB6E6 3px,#DCE6F7 3px,#DCE6F7 6px)' : 'background:#3B6FD8') + '"></span></span>').join('') + '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;align-items:end;height:120px">' + months.map((m, i) => {
+        // Cột chồng theo nhóm (Thực phẩm, Home care…), cùng màu với chấm màu từng nhóm bên dưới; tháng đang chạy hiện nhạt
+        const segs = chartTypes.map((tp) => ({ tp, v: info.filter((it) => it.type === tp).reduce((a, it) => a + (it.buys[m] || 0), 0) })).filter((x) => x.v > 0);
+        const tip = mLabel(m) + ': ' + fmt(totals[i]) + (m === PLAN ? ' (đang chạy)' : '') + segs.map((x) => '\n' + x.tp + ' ' + fmt(x.v)).join('');
+        return '<span title="' + esc(tip) + '" style="display:flex;flex-direction:column-reverse;justify-content:flex-start;height:120px;' + (m >= PLAN ? 'opacity:.4' : '') + '">' +
+          (segs.length ? segs.map((x, j) => '<span style="display:block;width:100%;height:' + Math.max(Math.round(x.v / maxT * 110), 1) + 'px;background:' + typeColor(x.tp) + (j === segs.length - 1 ? ';border-radius:4px 4px 0 0' : '') + '"></span>').join('') : '<span style="display:block;width:100%;height:2px;background:#E4DACB"></span>') + '</span>';
+      }).join('') + '</div>' +
       '<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;text-align:center">' + months.map((m) => '<span style="font-size:10px;font-weight:' + (m === NOW ? 800 : 600) + ';color:' + (m === NOW ? '#2B2620' : '#6B6255') + '">' + (m % 12 + 1) + '</span>').join('') + '</div>' +
-      '<span class="muted">' + (top.length ? 'Cao nhất ' + top.map((x) => mLabel(x.m) + ': ' + fmt(x.v) + topName(x.m)).join(' · ') + ' · ' : '') + mLabel(PLAN) + ' sọc nhạt là tháng đang chạy</span></div>';
+      '<div style="display:flex;flex-wrap:wrap;gap:4px 12px">' + chartTypes.map((tp) => '<span style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:#4A443D"><span style="width:9px;height:9px;border-radius:2px;background:' + typeColor(tp) + '"></span>' + esc(tp) + '</span>').join('') + '</div>' +
+      '<span class="muted">' + (top.length ? 'Cao nhất ' + top.map((x) => mLabel(x.m) + ': ' + fmt(x.v) + topName(x.m)).join(' · ') + ' · ' : '') + mLabel(PLAN) + ' (cột nhạt) là tháng đang chạy</span></div>';
     const types = info.map((it) => it.type).filter((t, i, a) => a.indexOf(t) === i);
     html += types.map((tp) => {
       const its = info.filter((it) => it.type === tp); if (!its.length) return '';
@@ -472,10 +480,10 @@ function shop() {
           else if (!CONSUM(it) || it.past.length < 2) { next = ''; }
           else if (it.cycle <= 1) { next = 'Hằng tháng'; st = 'color:#2449A8'; }
           else if (it.next) { next = it.next <= NOW ? 'Đến hạn mua (' + mLab(it.next) + ')' : 'Dự kiến ' + mLab(it.next); st = 'padding:2px 8px;border-radius:999px;' + (it.next <= NOW ? 'background:#FDE6DC;color:#9C3523' : 'background:#FCEBD6;color:#8A4B0E'); }
-          const py = it.past.filter((m) => m >= yr * 12).concat(it.planned ? [PLAN] : []); const hist = !py.length ? 'Năm nay chưa mua' : py.map((m) => mLabel(m) + ' · ' + fmt(it.buys[m])).join('   ');
+          const py = it.past.filter((m) => m >= yr * 12).concat(it.planned ? [PLAN] : []); const hist = !py.length ? 'Năm nay chưa mua' : py.map((m) => '<b style="font-weight:800">' + mLabel(m) + '</b> ' + fmt(it.buys[m])).join(' - ');
           const cyc = !it.cycText ? '' : /tháng/.test(it.cycText) ? 'Chu kỳ ' + it.cycText : it.cycText;
           return '<div style="padding:10px 16px;border-top:1px solid #F8F1E6;display:flex;flex-direction:column;gap:5px"><div class="row" style="align-items:baseline"><span style="font-size:14px;font-weight:700">' + esc(it.name) + ' <span style="font-size:12px;font-weight:600;color:#6B6255">' + esc(it.unit) + '</span></span><span style="flex:0 0 auto;font-size:11px;font-weight:800;' + st + '">' + esc(next) + '</span></div>' +
-            '<span style="font-size:12px;color:#4A433A">' + esc(hist) + '</span>' + (cyc || it.note ? '<span style="font-size:11px;color:#6B6255">' + esc([cyc, it.note].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>';
+            '<span style="font-size:12px;color:#4A433A">' + hist + '</span>' + (cyc || it.note ? '<span style="font-size:11px;color:#6B6255">' + esc([cyc, it.note].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>';
         }).join('') + '</div>';
     }).join('');
   } else {
