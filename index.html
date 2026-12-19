@@ -410,6 +410,9 @@ const GROUP_COLORS = { 'Bông Bơ': '#B5432F', 'Nhà cửa': '#6B4A25', 'Cây & 
 const EXTRA_COLORS = ['#C2410C', '#0F766E', '#7C3AED', '#B45309', '#BE185D', '#4D7C0F', '#475569', '#9F1239'];
 const typeColor = (t) => SHOP_TYPES[t] || GROUP_COLORS[t] || (t ? EXTRA_COLORS[[...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % EXTRA_COLORS.length] : '#6B6255');
 const mLabel = (idx) => 'T' + (idx % 12 + 1);
+// Món chị tự thêm vào dự toán (lưu trên máy này): [{n: tên, v: nghìn đ}]
+function shopAdd(idx) { try { return JSON.parse(localStorage.getItem('aqav-shop-add-' + idx) || '[]'); } catch (e) { return []; } }
+function shopAddSave(idx, list) { try { localStorage.setItem('aqav-shop-add-' + idx, JSON.stringify(list)); } catch (e) {} }
 function shopOff(idx) { try { return JSON.parse(localStorage.getItem('aqav-shop-off-' + idx) || '{}'); } catch (e) { return {}; } }
 function shop() {
   const d = S.data, sh = d.shop || { items: [], bills: [] };
@@ -445,11 +448,20 @@ function shop() {
       'Chu kỳ ' + it.cycText + ' · lần cuối ' + mLab(it.last) + ' (' + fmt(it.lastPrice) + ')' + (it.next < PLAN ? ' · đã đến hạn từ ' + mLab(it.next) : '')));
     const bought = info.filter((it) => it.planned).sort((a, b) => b.planned - a.planned);
     const groups = [['Mua định kỳ hằng tháng', 'Món tháng nào cũng mua', '#EEF3FB', monthly], ['Sắp hết theo chu kỳ', 'Em tính từ các lần chị mua trước', '#FDF2E6', due]].filter((g) => g[3].length);
-    const all = monthly.concat(due), total = all.filter((r) => r.on).reduce((a, r) => a + r.value, 0);
+    const extra = shopAdd(PLAN), extraSum = extra.reduce((a, x) => a + (Number(x.v) || 0), 0);
+    const all = monthly.concat(due), total = all.filter((r) => r.on).reduce((a, r) => a + r.value, 0) + extraSum;
     const boughtSum = bought.reduce((a, it) => a + it.planned, 0);
     html += '<div class="card" style="gap:4px"><span style="font-size:14px;font-weight:700;color:#6B6255">Dự kiến cần mua ' + mLab(PLAN) + '</span><span class="num" style="font-size:30px">' + fmt(total) + '</span>' +
       '<span style="font-size:12px;font-weight:700;color:#6B6255">Đã mua trên Shopee ' + mLab(PLAN) + ': ' + fmt(boughtSum) + ' · bỏ tick món nào chưa cần.</span></div>';
     html += groups.map((g) => '<div class="sec">' + head(g[0], g[1], g[2]) + g[3].map((r) => r.html).join('') + '</div>').join('') || '<div class="card"><span class="muted">Tháng này chưa có món nào đến hạn mua lại.</span></div>';
+    // Chị tự nhập món cần mua + số tiền dự kiến
+    html += '<div class="sec">' + head('Chị tự thêm', extra.length ? 'Tổng ' + fmt(extraSum) + ' · bấm ✕ để xoá' : 'Món ngoài danh sách, VD quà Tết, đồ dùng mới', '#F3EEF9') +
+      extra.map((x, i) => '<div class="item" style="padding:10px 16px;display:flex;align-items:center;gap:10px"><span style="flex:1 1 auto;min-width:0;font-size:14px;font-weight:700">' + esc(x.n) + '</span><span class="num" style="flex:0 0 auto;font-size:15px">' + fmt(x.v) + '</span>' +
+        '<button type="button" data-act="plan-del" data-i="' + i + '" aria-label="Xoá ' + esc(x.n) + '" style="flex:0 0 auto;width:32px;height:32px;border:0;border-radius:999px;background:#F3EADC;color:#7A2A1A;font-weight:800;cursor:pointer">✕</button></div>').join('') +
+      '<div style="display:flex;gap:8px;padding:10px 16px;border-top:1px solid #F3EADC;flex-wrap:wrap">' +
+        '<input id="plan-n" type="text" placeholder="Món cần mua" aria-label="Món cần mua" style="flex:2 1 140px;min-width:0;min-height:42px;padding:0 12px;border:1px solid #E4DACB;border-radius:12px;font-size:14px">' +
+        '<input id="plan-v" type="number" inputmode="numeric" placeholder="Nghìn đ" aria-label="Số tiền dự kiến (nghìn đ)" style="flex:1 1 90px;min-width:0;min-height:42px;padding:0 12px;border:1px solid #E4DACB;border-radius:12px;font-size:14px">' +
+        '<button type="button" data-act="plan-add" style="flex:0 0 auto;min-height:42px;padding:0 16px;border:0;border-radius:12px;background:#2E7D57;color:#fff;font-weight:800;cursor:pointer">Thêm</button></div></div>';
     if (bought.length) html += '<div class="sec">' + head('Đã mua tháng này', 'Theo tab Mua sắm trong Google Sheet', '#E6F2EA') + bought.map((it) => '<div class="item" style="padding:10px 16px"><span style="font-size:14px;font-weight:700">' + esc(it.name) + ' <span style="font-size:11px;color:#6B6255">' + esc(it.type) + '</span></span><span class="num">' + fmt(it.planned) + '</span></div>').join('') + '</div>';
     html += '<span class="muted" style="line-height:1.5">Chỉ tính đồ dùng thường xuyên (thực phẩm, home care, personal care, tã, lõi lọc). Chu kỳ lấy từ cột "Chu kỳ" trong tab Mua sắm.</span>';
   } else if (S.shopView === 'catalog') {
@@ -649,6 +661,13 @@ $app.addEventListener('click', (e) => {
   if (el.dataset.filter) { S.filter = el.dataset.filter; return render(); }
   if (el.dataset.tx) { const t = S.data.inbox.find((x) => x.row === +el.dataset.tx); const pre = t.cat && t.cat.indexOf('=') === -1 ? t.cat : (/không tính/.test(t.suggest) ? '' : t.suggest.replace(/ – .*/, '')); S.sheet = { row: t.row, cat: pre, cat2: '', amt2: 0, split: false, detail: t.detail || '' }; return render(); }
   const a = el.dataset.act;
+  if (a === 'plan-add' || a === 'plan-del') {
+    const ck = S.data.months[curIndex(S.data)].key.split('-').map(Number), idx = ck[0] * 12 + ck[1] - 1, list = shopAdd(idx);
+    if (a === 'plan-del') { list.splice(+el.dataset.i, 1); shopAddSave(idx, list); return render(); }
+    const n = (document.getElementById('plan-n').value || '').trim(), v = Math.round(Number(document.getElementById('plan-v').value) || 0);
+    if (!n || v <= 0) return toast('Chị nhập tên món và số tiền (nghìn đ) nha');
+    list.push({ n, v }); shopAddSave(idx, list); render(); return toast('Đã thêm ' + n + ' ✅');
+  }
   if (a === 'msg') { S.msg++; return render(); }
   if (a === 'report') { S.report = true; window.scrollTo(0, 0); return render(); }
   if (a === 'report-close') { S.report = false; window.scrollTo(0, 0); return render(); }
