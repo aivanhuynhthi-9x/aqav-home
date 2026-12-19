@@ -600,8 +600,9 @@ function weekly() {
   w.groups.forEach(({ g, rows: rs }) => {
     const gs = rs.reduce((a, r) => a + r.val, 0), gstd = rs.reduce((a, r) => a + (r.std || 0), 0);
     rows += '<div class="g" style="background:' + (WK_TINT[g] || '#eee') + '"><span>' + esc(g) + '</span><span class="n">' + fmt(gs) + '</span><span class="n" style="color:#8A8174">' + (gstd ? fmt(gstd) : '–') + '</span></div>';
-    rs.forEach((r) => {
-      const m = r.val, s = r.std, over = m > 0 && (!s || m > s), col = over ? '#B5432F' : '#2E7D57';
+    // Chỉ hiện mục con đang vượt chuẩn (mục không có chuẩn mà có chi cũng tính là vượt)
+    rs.filter((r) => r.val > 0 && (!r.std || r.val > r.std)).forEach((r) => {
+      const m = r.val, s = r.std, over = true, col = '#B5432F';
       const bar = s ? Math.max(0, Math.min(m / s, 1) * 100) : (m > 0 ? 100 : 0);
       rows += '<div class="r"><span class="nm">' + esc(r.name) + (r.note && m ? ' <small>(' + esc(r.note) + ')</small>' : '') + '<i style="width:' + bar.toFixed(0) + '%;background:' + col + '"></i></span>' +
         '<span class="n" style="color:' + (m ? col : '#B8AFA2') + '">' + (m ? fmt(m) : '–') + '</span><span class="n" style="color:#8A8174;font-weight:600">' + (s ? fmt(s) : '–') + '</span></div>';
@@ -611,7 +612,8 @@ function weekly() {
     '<div class="wk" id="wk"><div><span class="kick">🐷 AQAV\'S HOME · BÁO CÁO TUẦN</span><h1 style="font-size:26px;margin-top:4px">' + esc(w.title) + '</h1><span class="muted" style="font-size:13px">' + esc(w.mo.label) + ' · số liệu tới ' + esc(w.asof) + '</span></div>' +
     '<div class="tiles"><div class="tile"><span>Tổng thu</span><b>' + fmt(w.thu) + '</b></div><div class="tile"><span>Tổng chi</span><b style="color:#B5432F">' + fmt(w.chi) + '</b></div>' +
     '<div class="tile" style="background:#E6F2EA"><span>Còn lại</span><b style="color:' + (w.con < 0 ? '#B5432F' : '#1F6B43') + '">' + fmt(w.con) + '</b></div></div>' +
-    (w.over.length ? '<div style="padding:10px 12px;background:#FDE6DC;border-radius:14px;color:#7A2A1A;font-size:13px;font-weight:700">Đang vượt chuẩn: ' + w.over.map((r) => esc(r.name) + ' ' + fmt(r.val) + '/' + fmt(r.std)).join(' · ') + '</div>' : '') +
+    (w.over.length ? '<div style="padding:10px 12px;background:#FDE6DC;border-radius:14px;color:#2B2620;font-size:13px;font-weight:700;display:flex;flex-direction:column;gap:3px"><span>Đang vượt chuẩn:</span>' +
+      w.over.map((r) => '<span>• ' + esc(r.name) + ' <span style="color:#B5432F">' + fmt(r.val) + '</span>/' + fmt(r.std) + '</span>').join('') + '</div>' : '') +
     gapsHtml(d) +
     '<div class="card" style="padding:12px 8px;gap:0"><span class="kick" style="padding:0 8px 8px">CHI THEO MỤC</span><div class="hd"><span>Mục</span><span class="n">Chi tháng</span><span class="n">Chuẩn</span></div>' + rows + '</div>' +
     '<span class="muted" style="text-align:center">Đơn vị: nghìn đồng</span></div>' +
