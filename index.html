@@ -260,7 +260,7 @@ function home() {
     if (v.thu) { bars += '<span style="position:absolute;pointer-events:none;left:' + (cx - 5) + 'px;top:' + (y(v.thu) - 5) + 'px;width:10px;height:10px;border-radius:50%;background:#2E8B57;box-shadow:0 0 0 2px #fff;z-index:2"></span>'; pts.push(cx.toFixed(1) + ',' + y(v.thu).toFixed(1)); }
   });
   const labels = ms.map((x, i) => '<span style="font-size:' + (n > 10 ? 10 : 11) + 'px;font-weight:' + (i === S.m ? 800 : 600) + ';color:' + (i === S.m ? '#2B2620' : '#6B6255') + '">' + esc(x.label.split('/')[0]) + '</span>').join('');
-  return '<div><span class="kick">AQAV\'s Home Sweet Home ☀️☁️🥑🌸</span><h1>Tháng ' + esc(mo.label.slice(1)) + '</h1></div>' +
+  return '<div><span class="kick">AQAV\'s Home Sweet Home ☀️☁️🥑🌸🌈</span><h1>Tháng ' + esc(mo.label.slice(1)) + '</h1></div>' +
     '<div style="display:flex;align-items:flex-end;gap:6px">' +
     '<button type="button" class="pig" data-act="msg" aria-label="Chạm vào heo đất để nghe lời nhắn khác">' +
     '<img src="' + PIG.body + '" width="110" height="110" alt="Heo đất của nhà AQAV" class="pg-body" style="left:0;top:0">' +
