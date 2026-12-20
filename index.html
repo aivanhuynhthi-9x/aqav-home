@@ -208,7 +208,7 @@ function txNotes(d, key) {
     parts.forEach(([c, v]) => {
       if (c === 'Phát sinh') return;
       const id = c + '|' + (t.src === 'card' ? 'card' : 'cash');
-      (map[id] = map[id] || []).push({ nm: t.detail || shortParty(t.party) || c, v, back, at: t.at });
+      (map[id] = map[id] || []).push({ nm: t.detail || shortParty(t.party) || c, short: t.detail ? t.detail.replace(/\s*\((UOB|VP|VPBank)\)\s*$/i, '') : (/TRUONG DO QUOC QUANG/i.test(t.party) ? 'ck AQ' : shortParty(t.party).split(/\s+/).slice(0, 2).join(' ') || c), v, back, at: t.at });
     });
   });
   const out = {};
@@ -221,9 +221,15 @@ function txNotes(d, key) {
     out[id] = order.map((kk) => g[kk].t + ' ' + g[kk].v.toLocaleString('en-US') + (g[kk].n > 1 ? ' x' + g[kk].n : '')).join(' · ');
     // Bản chi tiết (dùng cho mục vượt chuẩn): từng khoản riêng, kèm ngày
     out['D|' + id] = L.filter((x) => !x._off).sort((a, b) => String(a.at).localeCompare(String(b.at))).map((x) => { const dt = x.at ? new Date(x.at) : null;
-      return (x.back ? 'hoàn ' : '') + (dt && !isNaN(dt) ? dt.getDate() + '/' + (dt.getMonth() + 1) + ' ' : '') + x.nm + ' ' + x.v.toLocaleString('en-US'); }).join(' · ');
+      return (dt && !isNaN(dt) ? dt.getDate() + '.' + (dt.getMonth() + 1) + ': ' : '') + (x.back ? 'hoàn ' : '') + x.short + ' ' + x.v.toLocaleString('en-US'); }).join(' · ');
   });
   return out;
+}
+// Mục vượt chuẩn: mỗi khoản 1 dòng "11.12: Hải sản 850"; chi cả 2 nguồn thì chia nhóm Card/ Cash
+function detailNote(m) {
+  const L = (arr) => arr.join(' · ').split(' · ').map((x) => x.trim()).filter(Boolean);
+  const c = L(m.dCard), h = L(m.dCash), mix = c.length && h.length;
+  return (mix ? ['Card:'].concat(c, ['Cash:'], h) : c.concat(h)).join('\n');
 }
 function noteOf(m) {
   const mix = m.cash && m.card, c = tidyNotes(m.nCard), h = tidyNotes(m.nCash);
@@ -361,7 +367,7 @@ function plan() {
       if (note) m[it.src === 'card' ? 'nCard' : 'nCash'].push(note);
     });
     const rows = cleanRefunds(order.map((n) => { const m = by[n], k = d.cats.find((x) => x.name === m.name);
-      return { name: m.name, val: m.val, std: m.std, cash: m.cash, card: m.card, src: m.cash && m.card ? 'mix' : (m.card ? 'card' : (m.cash ? 'cash' : (m.srcs[0] || 'cash'))), note: (m.std > 0 && m.val > m.std && (m.dCard.length || m.dCash.length) ? noteOf({ cash: m.cash, card: m.card, nCard: m.dCard, nCash: m.dCash }) : noteOf(m)) || (k ? k.note : '') }; }));
+      return { name: m.name, val: m.val, std: m.std, cash: m.cash, card: m.card, src: m.cash && m.card ? 'mix' : (m.card ? 'card' : (m.cash ? 'cash' : (m.srcs[0] || 'cash'))), note: (m.std > 0 && m.val > m.std && (m.dCard.length || m.dCash.length) ? detailNote(m) : noteOf(m)) || (k ? k.note : '') }; }));
     const act = rows.reduce((a, r) => a + r.val, 0), std = rows.reduce((a, r) => a + (r.std || 0), 0);
     const sub = g === 'Phát sinh ngoài chuẩn' ? (act ? 'Vượt ' + fmt(act) : 'Còn 0') : (act > std ? 'Vượt ' + fmt(act - std) : 'Còn ' + fmt(std - act));
     html += sec(g, g, tint, act, std, sub, rows.length ? rows : [{ name: 'Chưa có khoản nào', src: 'cash', val: 0, std: null, note: '' }], act > std ? '#B5432F' : null);
