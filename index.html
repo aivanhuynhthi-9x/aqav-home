@@ -381,7 +381,8 @@ function billKy(b) { const [y, m, dd] = b.date.split('-').map(Number); let ky = 
 function billCheck(d) {
   const key = d.months[curIndex(d)].key, sh = d.shop || { bills: [] };
   const txs = d.inbox.filter((t) => t.key === key && t.amount && !/không tính|Trùng/.test(t.status + ' ' + t.suggest) && !/^Thu /.test(t.cat || t.suggest) &&
-    (/shopee/i.test(t.party + ' ' + t.text) || ST_RE.test(t.party + ' ' + t.text) || /^Siêu thị/.test(t.cat || t.suggest)));
+    // Siêu thị: chỉ hỏi bill khi khoản còn chờ xác nhận hoặc được xếp vào mục Siêu thị (chị đổi sang mục khác như AV ăn uống thì thôi)
+    (/shopee/i.test(t.party + ' ' + t.text) || /^Siêu thị/.test(t.cat || t.suggest) || (ST_RE.test(t.party + ' ' + t.text) && !(/Đã xác nhận/.test(t.status) && t.cat))));
   // hoàn tiền Shopee: bỏ cặp chi/ hoàn cùng số tiền
   const spend = txs.filter((t) => t.amount < 0), refunds = txs.filter((t) => t.amount > 0), left = [];
   spend.forEach((t) => { const i = refunds.findIndex((r) => r.amount === -t.amount); if (i >= 0) refunds.splice(i, 1); else left.push(t); });
