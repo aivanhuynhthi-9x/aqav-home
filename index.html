@@ -220,8 +220,11 @@ function txNotes(d, key) {
     L.filter((x) => !x._off).forEach((x) => { const nm = (x.back ? 'hoàn ' : '') + x.nm, kk = nm.toLowerCase(); if (!g[kk]) { g[kk] = { t: nm, v: 0, n: 0 }; order.push(kk); } g[kk].v += x.v; g[kk].n++; });
     out[id] = order.map((kk) => g[kk].t + ' ' + g[kk].v.toLocaleString('en-US') + (g[kk].n > 1 ? ' x' + g[kk].n : '')).join(' · ');
     // Bản chi tiết (dùng cho mục vượt chuẩn): từng khoản riêng, kèm ngày
-    out['D|' + id] = L.filter((x) => !x._off).sort((a, b) => String(a.at).localeCompare(String(b.at))).map((x) => { const dt = x.at ? new Date(x.at) : null;
-      return (dt && !isNaN(dt) ? dt.getDate() + '.' + (dt.getMonth() + 1) + ': ' : '') + (x.back ? 'hoàn ' : '') + x.short + ' ' + x.v.toLocaleString('en-US'); }).join(' · ');
+    // Cùng 1 ngày gộp 1 dòng: "12.12: ck AQ 500, Hai San 850"
+    const byDay = {}, days = [];
+    L.filter((x) => !x._off).sort((a, b) => String(a.at).localeCompare(String(b.at))).forEach((x) => { const dt = x.at ? new Date(x.at) : null, dk = dt && !isNaN(dt) ? dt.getDate() + '.' + (dt.getMonth() + 1) : '';
+      if (!byDay[dk]) { byDay[dk] = []; days.push(dk); } byDay[dk].push((x.back ? 'hoàn ' : '') + x.short + ' ' + x.v.toLocaleString('en-US')); });
+    out['D|' + id] = days.map((dk) => (dk ? dk + ': ' : '') + byDay[dk].join(', ')).join(' · ');
   });
   return out;
 }
