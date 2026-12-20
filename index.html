@@ -632,7 +632,7 @@ function weekly() {
     });
   });
   return '<div style="display:flex;align-items:center;gap:10px"><button type="button" class="btn ghost" data-act="report-close" style="min-height:40px;padding:0 12px">‹ Về</button><span class="kick">Báo cáo tuần</span></div>' +
-    '<div class="wk" id="wk"><div><span class="kick">🐷 AQAV\'S HOME · BÁO CÁO TUẦN</span><h1 style="font-size:26px;margin-top:4px">' + esc(w.title) + '</h1><span class="muted" style="font-size:13px">' + esc(w.mo.label) + ' · số liệu tới ' + esc(w.asof) + '</span></div>' +
+    '<div class="wk" id="wk"><div><span class="kick">🐷 AQAV\'S HOME · BÁO CÁO TUẦN</span><h1 style="font-size:clamp(16px,5vw,22px);margin-top:4px;white-space:nowrap">' + esc(w.title) + '</h1><span class="muted" style="font-size:13px">' + esc(w.mo.label) + ' · số liệu tới ' + esc(w.asof) + '</span></div>' +
     '<div class="tiles"><div class="tile"><span>Tổng thu</span><b>' + fmt(w.thu) + '</b></div><div class="tile"><span>Tổng chi</span><b style="color:#B5432F">' + fmt(w.chi) + '</b></div>' +
     '<div class="tile" style="background:#E6F2EA"><span>Còn lại</span><b style="color:' + (w.con < 0 ? '#B5432F' : '#1F6B43') + '">' + fmt(w.con) + '</b></div></div>' +
     (w.over.length ? '<div style="padding:10px 12px;background:#FDE6DC;border-radius:14px;color:#2B2620;font-size:13px;font-weight:700;display:flex;flex-direction:column;gap:3px"><span>Đang vượt chuẩn:</span>' +
