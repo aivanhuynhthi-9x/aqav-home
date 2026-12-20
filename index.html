@@ -604,8 +604,7 @@ function weekly() {
     // Hiện đủ mục con; chỉ mục vượt chuẩn mới kèm ghi chú nội dung chi (chữ nhỏ, xám nhạt)
     rs.forEach((r) => {
       const m = r.val, s = r.std, over = m > 0 && (!s || m > s), col = over ? '#B5432F' : '#2E7D57';
-      const bar = s ? Math.max(0, Math.min(m / s, 1) * 100) : (m > 0 ? 100 : 0);
-      rows += '<div class="r"><span class="nm">' + esc(r.name) + (over && r.note ? ' <small style="color:#A39A8C;font-weight:500">(' + esc(r.note) + ')</small>' : '') + '<i style="width:' + bar.toFixed(0) + '%;background:' + col + '"></i></span>' +
+      rows += '<div class="r"><span class="nm">' + esc(r.name) + (over && r.note ? ' <small style="color:#A39A8C;font-weight:500">(' + esc(r.note) + ')</small>' : '') + '</span>' +
         '<span class="n" style="color:' + (m ? col : '#B8AFA2') + '">' + (m ? fmt(m) : '–') + '</span><span class="n" style="color:#8A8174;font-weight:600">' + (s ? fmt(s) : '–') + '</span></div>';
     });
   });
