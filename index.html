@@ -211,7 +211,7 @@ function txNotes(d, key) {
       (map[id] = map[id] || []).push({ nm: t.detail || shortParty(t.party) || c, short: t.detail ? t.detail.replace(/\s*\((UOB|VP|VPBank)\)\s*$/i, '') : (/TRUONG DO QUOC QUANG/i.test(t.party) ? 'ck AQ' : shortParty(t.party).split(/\s+/).slice(0, 2).join(' ') || c), v, back, at: t.at });
     });
   });
-  const out = {};
+  const out = {}, all = {};
   Object.keys(map).forEach((id) => {
     const L = map[id];
     // Khoản hoàn cùng số tiền với 1 khoản chi trong mục → bù trừ, bỏ cả 2 khỏi ghi chú
@@ -223,8 +223,17 @@ function txNotes(d, key) {
     // Cùng 1 ngày gộp 1 dòng: "12.12: ck AQ 500, Hai San 850"
     const byDay = {}, days = [];
     L.filter((x) => !x._off).sort((a, b) => String(a.at).localeCompare(String(b.at))).forEach((x) => { const dt = x.at ? new Date(x.at) : null, dk = dt && !isNaN(dt) ? dt.getDate() + '.' + (dt.getMonth() + 1) : '';
-      if (!byDay[dk]) { byDay[dk] = []; days.push(dk); } byDay[dk].push((x.back ? 'hoàn ' : '') + x.short + ' ' + x.v.toLocaleString('en-US')); });
-    out['D|' + id] = days.map((dk) => (dk ? dk + ': ' : '') + byDay[dk].join(', ')).join(' · ');
+      if (!byDay[dk]) { byDay[dk] = []; days.push(dk); } const nm = (x.back ? 'hoàn ' : '') + x.short, ex = byDay[dk].find((e) => e.nm === nm); if (ex) ex.v += x.v; else byDay[dk].push({ nm, v: x.v }); });
+    out['D|' + id] = days.map((dk) => (dk ? dk + ': ' : '') + byDay[dk].map((e) => e.nm + ' ' + e.v.toLocaleString('en-US')).join(', ')).join(' · ');
+    const c = id.slice(0, id.lastIndexOf('|'));
+    (all[c] = all[c] || []).push(...L.filter((x) => !x._off));
+  });
+  // Bản chi tiết gộp cả card + cash (báo cáo tuần): mỗi ngày 1 dòng
+  Object.keys(all).forEach((c) => {
+    const byDay = {}, days = [];
+    all[c].sort((a, b) => String(a.at).localeCompare(String(b.at))).forEach((x) => { const dt = x.at ? new Date(x.at) : null, dk = dt && !isNaN(dt) ? dt.getDate() + '.' + (dt.getMonth() + 1) : '';
+      if (!byDay[dk]) { byDay[dk] = []; days.push(dk); } const nm = (x.back ? 'hoàn ' : '') + x.short, ex = byDay[dk].find((e) => e.nm === nm); if (ex) ex.v += x.v; else byDay[dk].push({ nm, v: x.v }); });
+    out['A|' + c] = days.map((dk) => (dk ? dk + ': ' : '') + byDay[dk].map((e) => e.nm + ' ' + e.v.toLocaleString('en-US')).join(', ')).join('\n');
   });
   return out;
 }
@@ -592,7 +601,7 @@ function sheetHtml() {
 const WK_TINT = { 'Ăn uống': '#E8EFFA', 'Bill': '#E6F2EA', 'Bơ & Bông': '#FBE9E4', 'Hưởng thụ': '#F5E8F2', 'Phát sinh ngoài chuẩn': '#F3ECE2' };
 function weekData() {
   const d = S.data, mo = d.months[curIndex(d)], t = new Date(), st = new Date(t.getTime() - 6 * 864e5);
-  const groups = [];
+  const groups = [], TXA = mo.fromApp ? txNotes(d, mo.key) : null;
   [...new Set(d.cats.map((c) => c.group))].forEach((g) => {
     const by = {}, order = [];
     mo.items.filter((it) => it.group === g && (it.val || g !== 'Phát sinh ngoài chuẩn')).forEach((it) => {
@@ -601,7 +610,7 @@ function weekData() {
     });
     const rows = cleanRefunds(order.map((n) => { const b = by[n];
       const notes = b.n.filter((x) => x.src === 'card').concat(b.n.filter((x) => x.src !== 'card')).map((x) => String(x.t).split(' · ').filter((z) => !/^hoàn\b/i.test(z.trim())).join(' · '));
-      return { name: n, std: b.std, val: b.val, note: tidyNotes(notes) }; }));
+      return { name: n, std: b.std, val: b.val, note: tidyNotes(notes), lines: TXA && g !== 'Phát sinh ngoài chuẩn' ? (TXA['A|' + n] || '') : '' }; }));
     if (rows.length) groups.push({ g, rows });
   });
   const thu = calc(mo).dau, chi = groups.reduce((a, x) => a + x.rows.reduce((b, r) => b + r.val, 0), 0);
@@ -618,7 +627,7 @@ function weekly() {
     // Hiện đủ mục con; chỉ mục vượt chuẩn mới kèm ghi chú nội dung chi (chữ nhỏ, xám nhạt)
     rs.forEach((r) => {
       const m = r.val, s = r.std, over = m > 0 && (!s || m > s), col = over ? '#B5432F' : '#2E7D57';
-      rows += '<div class="r"><span class="nm">' + esc(r.name) + (over && r.note ? ' <small style="color:#A39A8C;font-weight:500">(' + esc(r.note) + ')</small>' : '') + '</span>' +
+      rows += '<div class="r"><span class="nm">' + esc(r.name) + (over && (r.lines || r.note) ? (r.lines ? '<small style="display:block;color:#A39A8C;font-weight:500;line-height:1.45">' + r.lines.split('\n').map(esc).join('<br>') + '</small>' : ' <small style="color:#A39A8C;font-weight:500">(' + esc(r.note) + ')</small>') : '') + '</span>' +
         '<span class="n" style="color:' + (m ? col : '#B8AFA2') + '">' + (m ? fmt(m) : '–') + '</span><span class="n" style="color:#8A8174;font-weight:600">' + (s ? fmt(s) : '–') + '</span></div>';
     });
   });
