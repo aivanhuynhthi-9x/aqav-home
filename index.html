@@ -86,7 +86,7 @@ function toast(t) { const d = document.createElement('div'); d.className = 'toas
 // Mã PIN lưu trên máy sau lần nhập đầu
 const PIN_KEY = 'aqav-pin';
 let PIN = ''; try { PIN = localStorage.getItem(PIN_KEY) || ''; } catch (e) { PIN = ''; }
-const API = { getData: 'apiData', confirmTx: 'apiConfirm', setSummary: 'apiSummary', closeMonth: 'apiClose' };
+const API = { getData: 'apiData', confirmTx: 'apiConfirm', setSummary: 'apiSummary', closeMonth: 'apiClose', planAdd: 'apiPlanAdd', planDel: 'apiPlanDel' };
 // Link /exec của bản deploy AQAV App (Apps Script) — giao diện trên GitHub gọi dữ liệu qua link này
 const API_URL = 'https://script.google.com/macros/s/AKfycbzlOPYdoU15kXLCa_jwTM4MVPHrJs8J0UNqN1bXkn33QmHFoNlUCE7iSi46QuZxTWAvcw/exec';
 // Bill siêu thị ghi từng món 1 dòng (cùng số HD trong Ghi chú): danh sách vẫn hiện từng món như Shopee,
@@ -139,7 +139,7 @@ function pinScreen(err) {
   document.getElementById('pin').onkeydown = (e) => { if (e.key === 'Enter') go(); };
   setTimeout(() => document.getElementById('pin').focus(), 50);
 }
-function load() { return call('getData').then((d) => { S.data = d; if (S.m >= d.months.length || S.m === 0) S.m = curIndex(d); render(); }).catch(() => {}); }
+function load() { return call('getData').then((d) => { S.data = d; if (S.m >= d.months.length || S.m === 0) S.m = curIndex(d); render(); movePlanToSheet(); }).catch(() => {}); }
 function curIndex(d) {
   const t = new Date(), day = t.getDate();
   let y = t.getFullYear(), m = t.getMonth() + 1;
@@ -435,7 +435,21 @@ const EXTRA_COLORS = ['#C2410C', '#0F766E', '#7C3AED', '#B45309', '#BE185D', '#4
 const typeColor = (t) => SHOP_TYPES[t] || GROUP_COLORS[t] || (t ? EXTRA_COLORS[[...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % EXTRA_COLORS.length] : '#6B6255');
 const mLabel = (idx) => 'T' + (idx % 12 + 1);
 // Món chị tự thêm vào dự toán (lưu trên máy này): [{n: tên, v: nghìn đ}]
-function shopAdd(idx) { try { return JSON.parse(localStorage.getItem('aqav-shop-add-' + idx) || '[]'); } catch (e) { return []; } }
+// Bản Code.gs mới: danh sách nằm trên Sheet (tab "Dự toán") nên 2 máy cùng thấy. Bản cũ chưa có d.plan thì vẫn lưu trên máy như trước.
+const planKey = (idx) => Math.floor(idx / 12) + '-' + (idx % 12 + 1);
+function shopAdd(idx) { return S.data && S.data.plan ? (S.data.plan[planKey(idx)] || []) : shopAddLocal(idx); }
+// Món đã lưu trên máy từ trước → chuyển lên Sheet 1 lần, từng món một, lên được món nào mới xoá món đó khỏi máy
+let planMoving = false;
+async function movePlanToSheet() {
+  if (planMoving || !S.data || !S.data.plan) return;
+  planMoving = true;
+  try {
+    const ids = []; for (let i = 0; i < localStorage.length; i++) { const m = /^aqav-shop-add-(\d+)$/.exec(localStorage.key(i)); if (m) ids.push(+m[1]); }
+    for (const idx of ids) { let l = shopAddLocal(idx); while (l.length) { S.data.plan = await call('planAdd', planKey(idx), l[0].n, l[0].v); l = l.slice(1); shopAddSave(idx, l); render(); } localStorage.removeItem('aqav-shop-add-' + idx); }
+  } catch (e) {}
+  planMoving = false;
+}
+function shopAddLocal(idx) { try { return JSON.parse(localStorage.getItem('aqav-shop-add-' + idx) || '[]'); } catch (e) { return []; } }
 function shopAddSave(idx, list) { try { localStorage.setItem('aqav-shop-add-' + idx, JSON.stringify(list)); } catch (e) {} }
 function shopOff(idx) { try { return JSON.parse(localStorage.getItem('aqav-shop-off-' + idx) || '{}'); } catch (e) { return {}; } }
 function shop() {
@@ -688,9 +702,11 @@ $app.addEventListener('click', (e) => {
   const a = el.dataset.act;
   if (a === 'plan-add' || a === 'plan-del') {
     const ck = S.data.months[curIndex(S.data)].key.split('-').map(Number), idx = ck[0] * 12 + ck[1] - 1, list = shopAdd(idx);
-    if (a === 'plan-del') { list.splice(+el.dataset.i, 1); shopAddSave(idx, list); return render(); }
+    const online = !!S.data.plan, sync = (fn, n, v, ok) => { if (S.planBusy) return; S.planBusy = true; toast('Đang lưu…'); call(fn, planKey(idx), n, v).then((pl) => { S.data.plan = pl; render(); toast(ok); }).catch(() => {}).then(() => { S.planBusy = false; }); };
+    if (a === 'plan-del') { const x = list[+el.dataset.i]; if (online) return x && sync('planDel', x.n, x.v, 'Đã xoá ' + x.n); list.splice(+el.dataset.i, 1); shopAddSave(idx, list); return render(); }
     const n = (document.getElementById('plan-n').value || '').trim(), v = Math.round(Number(document.getElementById('plan-v').value) || 0);
     if (!n || v <= 0) return toast('Chị nhập tên món và số tiền (nghìn đ) nha');
+    if (online) return sync('planAdd', n, v, 'Đã thêm ' + n + ' ✅');
     list.push({ n, v }); shopAddSave(idx, list); render(); return toast('Đã thêm ' + n + ' ✅');
   }
   if (a === 'msg') { S.msg++; return render(); }
