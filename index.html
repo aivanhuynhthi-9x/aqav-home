@@ -160,16 +160,35 @@ function cardSplit(d, mo, c) {
   const back = Math.round(rows.filter(isThu).reduce((a, t) => a + (Number(t.amount) || 0), 0) / 1000);
   return { uob: u, back: back, vp: Math.round(c.card - u) };
 }
+// Tiền tháng trước mang sang (dư +, xài lố −): chỉ nối giữa các tháng app tự tính, để "Còn lại" luôn khớp tiền thật
+function carryOf(mo) {
+  const i = S.data.months.indexOf(mo), p = i > 0 ? S.data.months[i - 1] : null;
+  return mo.fromApp && p && p.fromApp ? calc(p).con : 0;
+}
+// So số dư VCB thật (thông báo mới nhất của TK chị) với số app tính.
+// VCB = Còn lại (tháng mới nhất, đã cộng dồn) + tiền thẻ đã quẹt mà chưa chuyển vào Quỹ thẻ; khoản cash chờ xác nhận thì cộng/ trừ luôn
+function vcbCheck(d) {
+  const app = d.months.filter((m) => m.fromApp); if (!app.length) return null;
+  let real = null, last = -1;
+  d.inbox.forEach((t) => { const x = String(t.text || '').normalize('NFC'); if (!/TK VCB 1029640600/.test(x)) return;
+    const b = x.match(/Số dư\s+([\d,]+)\s*VND/i), w = x.match(/(\d{2})-(\d{2})-(\d{4})\s+(\d{2}):(\d{2}):(\d{2})/); if (!b || !w) return;
+    const tm = Date.UTC(+w[3], w[2] - 1, +w[1], +w[4], +w[5], +w[6]); if (tm >= last) { last = tm; real = Number(b[1].replace(/,/g, '')) / 1000; } });
+  if (real === null) return null;
+  const pend = d.inbox.filter((t) => t.src === 'cash' && t.status === 'Chờ xác nhận').reduce((a, t) => a + t.amount, 0) / 1000;
+  const owe = app.reduce((a, m) => { const c = calc(m); return a + c.card - c.back - c.fund; }, 0);
+  const calcd = calc(app[app.length - 1]).con + owe + pend;
+  return { real: Math.round(real), app: Math.round(calcd), diff: Math.round(real - calcd) };
+}
 function calc(mo) {
   const cats = S.data.cats;
   const std = cats.filter((c) => c.group !== 'Phát sinh ngoài chuẩn').reduce((a, c) => a + c.std, 0);
   let cash = 0, card = 0;
   mo.items.forEach((it) => { if (it.src === 'card') card += it.val; else cash += it.val; });
-  const chi = cash + card, dau = mo.luong + mo.aq + mo.khac - mo.gop;
+  const chi = cash + card, carry = carryOf(mo), dau = carry + mo.luong + mo.aq + mo.khac - mo.gop;
   const fund = mo.fund == null ? card : mo.fund;
   // Cashback UOB trừ thẳng vào số phải trả thẻ → tiền cần có trong Quỹ thẻ = thẻ đã quẹt − cashback
   let back = 0; try { if (mo.fromApp) back = cardSplit(S.data, mo, { card }).back || 0; } catch (e) {}
-  return { std, cash, card, chi, dau, con: dau - chi, fund, back, thieu: Math.max(card - back - fund, 0), thu: mo.luong + mo.aq + mo.khac };
+  return { std, cash, card, chi, carry, dau, con: dau - chi, fund, back, thieu: Math.max(card - back - fund, 0), thu: mo.luong + mo.aq + mo.khac };
 }
 
 /* ---------- Trang chủ ---------- */
@@ -301,6 +320,8 @@ function home() {
     '<span style="font-size:14px;font-weight:800;color:' + (left >= 0 ? '#1F6B43' : '#B5432F') + '">' + (left >= 0 ? 'Còn được chi ' + fmt(left) + ' thôi nha!' : 'Vượt chuẩn ' + fmt(-left) + ' rồi chị ơi!') + '</span>' +
     '<span style="border-top:1px dashed #E6DCCB"></span>' +
     '<div class="row"><span style="font-size:14px;font-weight:700;color:#6B6255">Tổng còn lại</span><span class="num" style="font-size:26px;color:' + (c.con < 0 ? '#B5432F' : '#1F6B43') + '">' + fmt(c.con) + '</span></div>' +
+    (c.carry ? '<span class="muted">Đã ' + (c.carry < 0 ? 'trừ ' + fmt(-c.carry) + ' tháng trước xài lố' : 'cộng ' + fmt(c.carry) + ' tháng trước còn dư') + '</span>' : '') +
+    (() => { const v = vcbCheck(d); if (!v) return ''; const ok = Math.abs(v.diff) <= 20; return '<div style="padding:10px 12px;border-radius:14px;font-size:12px;font-weight:700;background:' + (ok ? '#EAF5EE;color:#1F5A3E' : '#FDE6DC;color:#7A2A1A') + '">🏦 VCB thật ' + fmt(v.real) + ' · app tính ' + fmt(v.app) + (ok ? ' · khớp ✅' : ' · lệch ' + fmt(v.diff) + ', chị nhắn em dò nha') + '</div>'; })() +
     '<div style="display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:14px;background:#EEF3FB">' +
     '<div class="row" style="font-size:13px;font-weight:800;color:#24407A"><span>💳 Quỹ thẻ</span><span class="num">' + fmt(c.fund) + '</span></div>' +
     '<span style="font-size:12px;font-weight:700;color:' + (c.thieu > 0 ? '#9C3523' : '#1F6B43') + '">' + (c.thieu > 0 ? 'Thẻ phải trả ' + fmt(c.card - (c.back || 0)) + ', còn thiếu ' + fmt(c.thieu) + ' chưa chuyển vào TK VPBank' : 'Đủ tiền trả thẻ ✅') + '</span></div>' +
@@ -349,15 +370,15 @@ function plan() {
         (r.note ? '<span class="note">' + esc(r.note) + '</span>' : '') + '</span>' +
         '<span style="flex:0 0 auto;text-align:right"><span class="num" style="color:' + (r.std && r.val > r.std ? '#B5432F' : '#2B2620') + '">' + fmt(r.val) + '</span><br><span class="muted">/ ' + (r.std != null ? fmt(r.std) : '–') + '</span></span></div>').join('') : '') + '</div>';
   };
-  const thuRows = [
+  const thuRows = (c.carry ? [{ name: c.carry < 0 ? 'Tháng trước xài lố' : 'Tháng trước còn dư', src: 'thu', val: c.carry, std: null, note: 'Tự mang sang để khớp tiền thật trong tài khoản' }] : []).concat([
     { name: 'Lương AV', src: 'thu', val: mo.luong, std: 37000, note: 'Nhận VCB cuối tháng trước' },
     { name: 'Thu AQ', src: 'thu', val: mo.aq, std: 5000, note: 'Anh Quang CK qua VCB' },
     { name: 'Thu khác', src: 'thu', val: mo.khac, std: 0, note: mo.khacNotes.length ? mo.khacNotes.map((x) => '• ' + x).join('\n') : 'Chi tiết hiện ở đây khi xác nhận ở tab Giao dịch' },
     { name: 'Góp nhà', src: 'thu', val: -mo.gop, std: -10000, note: 'CK VCB cho ba Lam' }
-  ];
+  ]);
   let html = '<div><span class="kick">Chi tiêu theo chuẩn</span><h1>' + esc(mo.label) + '</h1></div><div class="chips" role="group" aria-label="Chọn tháng">' + chips + '</div>' +
     (mo.fromApp ? '<span class="muted">Card: kỳ 25 → 24 · Cash: theo tháng lịch (từ ngày 1) · số tự cộng từ các giao dịch đã xác nhận</span>' : '<span class="muted">Số liệu lấy từ tab Claude trong Google Sheet</span>');
-  html += sec('thu', 'Tổng đầu tháng', '#EAF5EE', c.dau, 32000, 'Lương + Thu AQ + Thu khác − Góp nhà', thuRows, c.dau < 0 ? '#B5432F' : '#1F6B43');
+  html += sec('thu', 'Tổng đầu tháng', '#EAF5EE', c.dau, 32000, (c.carry ? 'Tháng trước mang sang + ' : '') + 'Lương + Thu AQ + Thu khác − Góp nhà', thuRows, c.dau < 0 ? '#B5432F' : '#1F6B43');
   const TXN = mo.fromApp ? txNotes(d, mo.key) : null;
   GROUPS.forEach(([g, tint]) => {
     // Gộp theo tên mục: 1 mục = 1 chuẩn (cộng chuẩn các dòng cùng tên), chi cash + card so với chuẩn chung
