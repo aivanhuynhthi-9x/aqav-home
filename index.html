@@ -188,7 +188,7 @@ function calc(mo) {
   const fund = mo.fund == null ? card : mo.fund;
   // Cashback UOB trừ thẳng vào số phải trả thẻ → tiền cần có trong Quỹ thẻ = thẻ đã quẹt − cashback
   let back = 0; try { if (mo.fromApp) back = cardSplit(S.data, mo, { card }).back || 0; } catch (e) {}
-  return { std, cash, card, chi, carry, dau, con: dau - chi, fund, back, thieu: Math.max(card - back - fund, 0), thu: mo.luong + mo.aq + mo.khac };
+  return { std, cash, card, chi, carry, dau, con: dau - chi, fund, back, thieu: card - back - fund > 5 ? card - back - fund : 0, thu: mo.luong + mo.aq + mo.khac };
 }
 
 /* ---------- Trang chủ ---------- */
