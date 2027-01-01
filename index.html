@@ -482,7 +482,7 @@ function shop() {
     return Object.assign({}, it, { past, last, lastPrice: it.buys[last], cycle, next: cycle && last != null ? last + Math.max(1, Math.round(cycle)) : null, planned: it.buys[PLAN] });
   });
   const mLab = (m) => 'T' + (m % 12 + 1) + (Math.floor(m / 12) !== Math.floor(PLAN / 12) ? '/' + String(Math.floor(m / 12)).slice(2) : '');
-  const CONSUM = (it) => /^(Thực phẩm|Home care|Personal care)$/.test(it.type) || /^(Tã|Lọc nước)$/.test(it.name);
+  const CONSUM = (it) => (/^(Thực phẩm|Home care|Personal care)$/.test(it.type) && it.name !== 'Thực phẩm khác') || /^(Tã|Lọc nước)$/.test(it.name);
   const views = [['plan', 'Dự toán'], ['catalog', 'Danh mục món'], ['bills', 'Bill']].map(([k, l]) =>
     '<button type="button" role="tab" aria-selected="' + (S.shopView === k) + '" data-shopview="' + k + '" style="min-height:40px;border:0;border-radius:999px;font-size:13px;font-weight:800;cursor:pointer;' + (S.shopView === k ? 'background:#fff;color:#2B2620;box-shadow:0 1px 3px rgba(80,55,20,.15)' : 'background:transparent;color:#5A5145') + '">' + l + '</button>').join('');
   let html = '<div><span class="kick">Đơn Shopee · bill siêu thị</span><h1>Mua sắm</h1></div>' +
