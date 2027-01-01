@@ -521,23 +521,34 @@ function shop() {
     if (bought.length) html += '<div class="sec">' + head('Đã mua tháng này', 'Theo tab Mua sắm trong Google Sheet', '#E6F2EA') + bought.map((it) => '<div class="item" style="padding:10px 16px"><span style="font-size:14px;font-weight:700">' + esc(it.name) + ' <span style="font-size:11px;color:#6B6255">' + esc(it.type) + '</span></span><span class="num">' + fmt(it.planned) + '</span></div>').join('') + '</div>';
     html += '<span class="muted" style="line-height:1.5">Chỉ tính đồ dùng thường xuyên (thực phẩm, home care, personal care, tã, lõi lọc). Chu kỳ lấy từ cột "Chu kỳ" trong tab Mua sắm.</span>';
   } else if (S.shopView === 'catalog') {
-    const yr = Math.floor(PLAN / 12), months = []; for (let i = 0; i < 12; i++) months.push(yr * 12 + i);
-    const totals = months.map((m) => info.reduce((a, it) => a + (it.buys[m] || 0), 0));
+    const yr = Math.floor(PLAN / 12), months = [];
+    // Biểu đồ: từ tháng 1 năm ngoái tới tháng đang chạy, nối liền 2 năm
+    for (let m = (yr - 1) * 12; m <= PLAN; m++) months.push(m);
+    const nB = months.length, slot = chartW() / nB, upright = slot < 27; // cột hẹp quá thì số tổng xoay dọc cho khỏi đè nhau
+    const cols = 'display:grid;grid-template-columns:repeat(' + nB + ',minmax(0,1fr));gap:2px;', barH = upright ? 104 : 118;
+    // Bill có nhóm nhưng tên món chưa có dòng trong tab Mua sắm (VD "Thực phẩm khác") → vẫn cộng vào nhóm, để tổng khớp "Tổng tháng" trên Sheet
+    const known = {}; info.forEach((it) => { known[it.name] = 1; });
+    const loose = {}; (sh.bills || []).forEach((b) => { if (!b.group || known[b.cat]) return; const a = String(b.date).split('-'), k = b.group + '|' + (a[0] * 12 + (+a[1]) - 1); loose[k] = (loose[k] || 0) + (b.total || 0) / 1000; });
+    const ofType = (tp, m) => Math.round(info.filter((it) => it.type === tp).reduce((a, it) => a + (it.buys[m] || 0), 0) + (loose[tp + '|' + m] || 0));
+    const allTypes = info.map((it) => it.type).concat(Object.keys(loose).map((k) => k.split('|')[0])).filter((t, i, a) => t && a.indexOf(t) === i);
+    const totals = months.map((m) => allTypes.reduce((a, t) => a + ofType(t, m), 0));
     const maxT = Math.max(1, ...totals);
-    const chartTypes = info.map((it) => it.type).filter((t, i, a) => t && a.indexOf(t) === i && months.some((m) => info.some((x) => x.type === t && x.buys[m])));
+    const chartTypes = allTypes.filter((t) => months.some((m) => ofType(t, m)));
     const top = months.map((m, i) => ({ m, v: totals[i] })).filter((x) => x.m < PLAN && x.v).sort((a, b) => b.v - a.v).slice(0, 2);
     const topName = (m) => { const b = info.filter((it) => it.buys[m]).sort((a, c) => c.buys[m] - a.buys[m])[0]; return b ? ' (' + b.name.toLowerCase() + ')' : ''; };
-    html += '<div class="card"><span style="font-size:15px;font-weight:800">Mua sắm theo tháng · ' + yr + '</span>' +
-      '<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;align-items:end;height:120px">' + months.map((m, i) => {
+    html += '<div class="card"><span style="font-size:15px;font-weight:800">Mua sắm theo tháng · ' + (yr - 1) + ' – ' + yr + '</span>' +
+      '<div style="' + cols + 'align-items:end;height:140px">' + months.map((m, i) => {
+        const sum = totals[i] ? '<span class="num" style="align-self:center;white-space:nowrap;font-size:' + (upright ? 10 : 9) + 'px;line-height:12px;letter-spacing:-.3px;font-weight:800;color:#2B2620;padding:2px 0' + (upright ? ';writing-mode:vertical-rl;transform:rotate(180deg)' : '') + '">' + fmt(totals[i]) + '</span>' : '';
         // Cột chồng theo nhóm (Thực phẩm, Home care…), cùng màu với chấm màu từng nhóm bên dưới; tháng đang chạy hiện nhạt
-        const segs = chartTypes.map((tp) => ({ tp, v: info.filter((it) => it.type === tp).reduce((a, it) => a + (it.buys[m] || 0), 0) })).filter((x) => x.v > 0);
+        const segs = chartTypes.map((tp) => ({ tp, v: ofType(tp, m) })).filter((x) => x.v > 0);
         const tip = mLabel(m) + ': ' + fmt(totals[i]) + (m === PLAN ? ' (đang chạy)' : '') + segs.map((x) => '\n' + x.tp + ' ' + fmt(x.v)).join('');
-        return '<span title="' + esc(tip) + '" style="display:flex;flex-direction:column-reverse;justify-content:flex-start;height:120px;' + (m >= PLAN ? 'opacity:.4' : '') + '">' +
-          (segs.length ? segs.map((x, j) => '<span style="display:block;width:100%;height:' + Math.max(Math.round(x.v / maxT * 110), 1) + 'px;background:' + typeColor(x.tp) + (j === segs.length - 1 ? ';border-radius:4px 4px 0 0' : '') + '"></span>').join('') : '<span style="display:block;width:100%;height:2px;background:#E4DACB"></span>') + '</span>';
+        return '<span title="' + esc(tip) + '" style="display:flex;flex-direction:column-reverse;justify-content:flex-start;height:140px;min-width:0">' +
+          (segs.length ? segs.map((x, j) => '<span style="display:block;width:100%;height:' + Math.max(Math.round(x.v / maxT * barH), 1) + 'px;background:' + typeColor(x.tp) + (m >= PLAN ? ';opacity:.4' : '') + (j === segs.length - 1 ? ';border-radius:4px 4px 0 0' : '') + '"></span>').join('') : '<span style="display:block;width:100%;height:2px;background:#E4DACB"></span>') + sum + '</span>';
       }).join('') + '</div>' +
-      '<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;text-align:center">' + months.map((m) => '<span style="font-size:10px;font-weight:' + (m === NOW ? 800 : 600) + ';color:' + (m === NOW ? '#2B2620' : '#6B6255') + '">' + (m % 12 + 1) + '</span>').join('') + '</div>' +
+      '<div style="' + cols + 'text-align:center">' + months.map((m) => '<span style="font-size:10px;font-weight:' + (m === PLAN ? 800 : 600) + ';color:' + (m === PLAN ? '#2B2620' : '#6B6255') + '">' + (m % 12 + 1) + '</span>').join('') +
+        [[yr - 1, 12], [yr, nB - 12]].map((y) => '<span style="grid-column:span ' + y[1] + ';border-top:1px solid #E4DACB;padding-top:2px;font-size:10px;font-weight:800;color:#6B6255;white-space:nowrap">' + (y[1] < 2 ? "'" + String(y[0]).slice(2) : y[0]) + '</span>').join('') + '</div>' +
       '<div style="display:flex;flex-wrap:wrap;gap:4px 12px">' + chartTypes.map((tp) => '<span style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:#4A443D"><span style="width:9px;height:9px;border-radius:2px;background:' + typeColor(tp) + '"></span>' + esc(tp) + '</span>').join('') + '</div>' +
-      '<span class="muted">' + (top.length ? 'Cao nhất ' + top.map((x) => mLabel(x.m) + ': ' + fmt(x.v) + topName(x.m)).join(' · ') + ' · ' : '') + mLabel(PLAN) + ' (cột nhạt) là tháng đang chạy</span></div>';
+      '<span class="muted">' + (top.length ? 'Cao nhất ' + top.map((x) => mLab(x.m) + ': ' + fmt(x.v) + topName(x.m)).join(' · ') + ' · ' : '') + mLabel(PLAN) + ' (cột nhạt) là tháng đang chạy</span></div>';
     const types = info.map((it) => it.type).filter((t, i, a) => a.indexOf(t) === i);
     html += types.map((tp) => {
       const its = info.filter((it) => it.type === tp); if (!its.length) return '';
