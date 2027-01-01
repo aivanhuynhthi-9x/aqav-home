@@ -579,11 +579,15 @@ function shop() {
     let lastM = '';
     // Card: từ ngày 25 tính cho tháng sau (kỳ thẻ 25 → 24), giống phần chi tiêu
     const kyOf = (b) => { const [y, m, dd] = b.date.split('-').map(Number); let ky = y, km = m; if (b.src === 'card' && dd >= 25) { km++; if (km > 12) { km = 1; ky++; } } return [ky, km]; };
+    const billTot = (b) => b.total != null ? b.total : b.items.reduce((a, it) => a + (it.price || 0), 0);
+    const kySum = {}; sh.bills.forEach((b) => { const k = kyOf(b).join('-'); kySum[k] = (kySum[k] || 0) + billTot(b); });
+    // Máy chủ chỉ gửi bill 125 ngày gần nhất → kỳ cũ nhất có thể thiếu đầu kỳ, ghi rõ "từ ngày" để không hiểu nhầm là đủ tháng
+    const cut = new Date(Date.now() - 125 * 864e5);
     sh.bills.slice().sort((a, b) => { const x = kyOf(a), z = kyOf(b); return (z[0] * 12 + z[1]) - (x[0] * 12 + x[1]) || (a.date < b.date ? 1 : -1); }).forEach((b) => {
       const [y, m, dd] = b.date.split('-').map(Number), [ky, km] = kyOf(b);
       const mk = ky + '-' + km;
-      if (mk !== lastM) { html += '<span class="muted" style="font-size:13px;font-weight:700">Bill tháng ' + km + '/' + ky + '</span>'; lastM = mk; }
-      const open = !!S.shopOpen[b.id], tot = b.total != null ? b.total : b.items.reduce((a, it) => a + (it.price || 0), 0), sp = true, demo = /ví dụ/i.test(b.note);
+      if (mk !== lastM) { const part = new Date(ky, km - 2, 25) < cut; html += '<div class="row" style="align-items:baseline;gap:10px"><span class="muted" style="font-size:13px;font-weight:700">Bill tháng ' + km + '/' + ky + (part ? ' (từ ' + cut.getDate() + '/' + (cut.getMonth() + 1) + ')' : '') + '</span><span class="num" style="flex:0 0 auto;font-size:15px;padding-right:16px">−' + Math.round(kySum[mk]).toLocaleString('en-US') + '</span></div>'; lastM = mk; }
+      const open = !!S.shopOpen[b.id], tot = billTot(b), sp = true, demo = /ví dụ/i.test(b.note);
       const clean = (n) => String(n).replace(/\s+x\d+\s*$/i, '').replace(/^[\[(][^\])]{0,30}[\])]\s*/, '');
       const multi = b.items.length > 1, title = clean(b.items[0] ? b.items[0].name : b.place);
       html += '<div class="sec"><' + (multi ? 'button type="button" data-shopbill="' + esc(b.id) + '" aria-expanded="' + open + '"' : 'div') + ' style="display:flex;gap:12px;align-items:center;width:100%;padding:14px 16px;border:0;background:#fff;color:#2B2620;text-align:left;font-family:inherit">' +
