@@ -139,7 +139,7 @@ function pinScreen(err) {
   document.getElementById('pin').onkeydown = (e) => { if (e.key === 'Enter') go(); };
   setTimeout(() => document.getElementById('pin').focus(), 50);
 }
-function load() { return call('getData').then((d) => { S.data = d; if (S.m >= d.months.length || S.m === 0) S.m = curIndex(d); render(); movePlanToSheet(); }).catch(() => {}); }
+function load() { return call('getData').then((d) => { S.data = d; if (S.m >= d.months.length || S.m === 0) S.m = curIndex(d); autoMonthReport(); render(); movePlanToSheet(); }).catch(() => {}); }
 function curIndex(d) {
   const t = new Date(), day = t.getDate();
   let y = t.getFullYear(), m = t.getMonth() + 1;
@@ -312,6 +312,7 @@ function home() {
     '<div role="status" style="flex:1 1 auto;margin-bottom:30px;padding:12px 14px;background:#fff;border-radius:20px 20px 20px 6px;box-shadow:0 2px 10px rgba(80,55,20,.08);font-size:14px;font-weight:700;line-height:1.45;color:#4A2F1A">' + esc(msgs[S.msg % msgs.length]) + '</div></div>' +
     gapsHtml(d) +
     '<button type="button" data-act="report" style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:' + (new Date().getDay() === 0 ? '#E6F2EA' : '#fff') + ';border:0;border-radius:18px;box-shadow:0 2px 10px rgba(80,55,20,.08);color:#1F5A3E;font-size:14px;font-weight:800;text-align:left;cursor:pointer"><span style="flex:1">📊 ' + (new Date().getDay() === 0 ? 'Chủ nhật rồi, xem báo cáo tuần nha chị!' : 'Báo cáo tuần') + '</span><span>›</span></button>' +
+    (() => { const lm = lastMonth(d), hot = new Date().getDate() <= 7; return lm ? '<button type="button" data-act="report-month" style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:' + (hot ? '#E6F2EA' : '#fff') + ';border:0;border-radius:18px;box-shadow:0 2px 10px rgba(80,55,20,.08);color:#1F5A3E;font-size:14px;font-weight:800;text-align:left;cursor:pointer"><span style="flex:1">📅 Báo cáo tháng ' + esc(lm.label.slice(1)) + (hot ? ' có rồi nha chị!' : '') + '</span><span>›</span></button>' : ''; })() +
     (bcm ? '<button type="button" data-gobills="1" style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#FDE6DC;border:0;border-radius:18px;color:#7A2A1A;font-size:14px;font-weight:700;text-align:left;cursor:pointer"><span style="flex:1">📸 ' + bcm + ' đơn Shopee/ siêu thị chưa có bill, chị gửi ảnh cho em nha</span><span>›</span></button>' : '') +
     (pending ? '<button type="button" data-tab="tx" style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#FFF1DC;border:0;border-radius:18px;color:#6B3D05;font-size:14px;font-weight:700;text-align:left;cursor:pointer"><span style="flex:1">' + pending + ' giao dịch cần chị xác nhận mục chi</span><span>›</span></button>' : '') +
     '<div class="card"><span style="font-size:14px;font-weight:700;color:#6B6255">Tổng chi</span>' +
@@ -630,8 +631,8 @@ function sheetHtml() {
 
 /* ---------- Báo cáo tuần (tự tính trong app, không cần Claude) ---------- */
 const WK_TINT = { 'Ăn uống': '#E8EFFA', 'Bill': '#E6F2EA', 'Bơ & Bông': '#FBE9E4', 'Hưởng thụ': '#F5E8F2', 'Phát sinh ngoài chuẩn': '#F3ECE2' };
-function weekData() {
-  const d = S.data, mo = d.months[curIndex(d)], t = new Date(), st = new Date(t.getTime() - 6 * 864e5);
+function weekData(pick) {
+  const d = S.data, mo = pick || d.months[curIndex(d)], t = new Date(), st = new Date(t.getTime() - 6 * 864e5);
   const groups = [], TXA = mo.fromApp ? txNotes(d, mo.key) : null;
   [...new Set(d.cats.map((c) => c.group))].forEach((g) => {
     const by = {}, order = [];
@@ -649,8 +650,18 @@ function weekData() {
   groups.forEach((x) => { if (x.g !== 'Phát sinh ngoài chuẩn') x.rows.forEach((r) => { if (r.std > 0 && r.val > r.std) over.push(r); }); });
   return { mo, title: 'Tuần ' + st.getDate() + '/' + (st.getMonth() + 1) + ' – ' + t.getDate() + '/' + (t.getMonth() + 1) + '/' + t.getFullYear(), asof: t.getDate() + '/' + (t.getMonth() + 1), thu, chi, con: thu - chi, groups, over };
 }
-function weekly() {
-  const d = S.data, w = weekData();
+// Báo cáo tháng = tháng lịch vừa kết thúc (ngày 25–31 vẫn là tháng trước, vì cash tháng này chưa hết)
+function lastMonth(d) {
+  const t = new Date(), p = new Date(t.getFullYear(), t.getMonth() - 1, 1);
+  return d.months.find((x) => x.key === p.getFullYear() + '-' + (p.getMonth() + 1) && x.fromApp) || null;
+}
+// 7 ngày đầu tháng: lần đầu mở app trên mỗi máy thì tự hiện báo cáo tháng trước (1 lần/ tháng)
+function autoMonthReport() {
+  const mo = lastMonth(S.data); if (!mo || new Date().getDate() > 7) return;
+  try { if (localStorage.getItem('aqav-rp-month') === mo.key) return; localStorage.setItem('aqav-rp-month', mo.key); } catch (e) { return; }
+  S.report = 'month';
+}
+function repRows(w) {
   let rows = '';
   w.groups.forEach(({ g, rows: rs }) => {
     const gs = rs.reduce((a, r) => a + r.val, 0), gstd = rs.reduce((a, r) => a + (r.std || 0), 0);
@@ -662,6 +673,33 @@ function weekly() {
         '<span class="n" style="color:' + (m ? col : '#B8AFA2') + '">' + (m ? fmt(m) : '–') + '</span><span class="n" style="color:#8A8174;font-weight:600">' + (s ? fmt(s) : '–') + '</span></div>';
     });
   });
+  return rows;
+}
+function monthly() {
+  const d = S.data, mo = lastMonth(d); if (!mo) { S.report = false; return home(); }
+  const w = weekData(mo), c = calc(mo), [y, m] = mo.key.split('-').map(Number), rows = repRows(w);
+  const wait = d.inbox.filter((t) => t.key === mo.key && t.status === 'Chờ xác nhận'), waitK = wait.reduce((a, t) => a - t.amount, 0) / 1000;
+  const i = d.months.indexOf(mo), pv = i > 0 ? d.months[i - 1] : null, pc = pv && pv.fromApp ? calc(pv) : null, df = pc ? c.chi - pc.chi : 0;
+  const ln = (l, v, col) => '<div class="row" style="font-size:13px;font-weight:700"><span style="color:#6B6255">' + l + '</span><span class="num"' + (col ? ' style="color:' + col + '"' : '') + '>' + v + '</span></div>';
+  const src = [['Lương AV', mo.luong], ['Thu AQ', mo.aq], ['Thu khác', mo.khac], ['Góp nhà', -mo.gop], [c.carry < 0 ? 'Tháng trước xài lố' : 'Tháng trước còn dư', c.carry]].filter((x) => x[1]);
+  return '<div style="display:flex;align-items:center;gap:10px"><button type="button" class="btn ghost" data-act="report-close" style="min-height:40px;padding:0 12px">‹ Về</button><span class="kick">Báo cáo tháng</span></div>' +
+    '<div class="wk" id="wk"><div><span class="kick">🐷 AQAV\'S HOME · BÁO CÁO THÁNG</span><h1 style="font-size:clamp(16px,5vw,22px);margin-top:4px;white-space:nowrap">Tháng ' + m + '/' + y + '</h1><span class="muted" style="font-size:13px">Kỳ thẻ 25/' + (m === 1 ? 12 : m - 1) + ' → 24/' + m + ' · cash 1/' + m + ' → ' + new Date(y, m, 0).getDate() + '/' + m + '</span></div>' +
+    (wait.length ? '<div role="alert" style="padding:10px 12px;background:#FFF1DC;border-radius:14px;color:#6B3D05;font-size:13px;font-weight:700">⏳ Còn ' + wait.length + ' giao dịch (' + fmt(waitK) + ') chờ xác nhận, số dưới đây chưa gồm khoản này</div>' : '') +
+    '<div class="tiles"><div class="tile"><span>Đầu tháng</span><b>' + fmt(c.dau) + '</b></div><div class="tile"><span>Tổng chi</span><b style="color:#B5432F">' + fmt(c.chi) + '</b></div>' +
+    '<div class="tile" style="background:' + (c.con < 0 ? '#FDE6DC' : '#E6F2EA') + '"><span>' + (c.con < 0 ? 'Xài lố' : 'Còn lại') + '</span><b style="color:' + (c.con < 0 ? '#B5432F' : '#1F6B43') + '">' + fmt(c.con) + '</b></div></div>' +
+    '<div class="card" style="gap:6px;padding:12px 14px"><span class="kick">TIỀN ĐẦU THÁNG</span>' + src.map((x) => ln(x[0], fmt(x[1]), x[1] < 0 ? '#B5432F' : '')).join('') +
+    '<span style="border-top:1px dashed #E6DCCB"></span><span class="kick">CHI THÁNG</span>' + ln('Cash', fmt(c.cash)) + ln('Card', fmt(c.card)) +
+    ln('So với chuẩn ' + fmt(c.std), (c.chi > c.std ? 'vượt ' : 'còn ') + fmt(Math.abs(c.std - c.chi)), c.chi > c.std ? '#B5432F' : '#1F6B43') +
+    (pc && pc.chi ? ln('So với ' + esc(pv.label) + ' (' + fmt(pc.chi) + ')', (df > 0 ? 'tăng ' : 'giảm ') + fmt(Math.abs(df)), df > 0 ? '#B5432F' : '#1F6B43') : '') +
+    ln('Quỹ thẻ', c.thieu > 0 ? 'thiếu ' + fmt(c.thieu) : 'đủ ✅', c.thieu > 0 ? '#B5432F' : '#1F6B43') + '</div>' +
+    (w.over.length ? '<div style="padding:10px 12px;background:#FDE6DC;border-radius:14px;color:#2B2620;font-size:13px;font-weight:700;display:flex;flex-direction:column;gap:3px"><span>Mục vượt chuẩn:</span>' +
+      w.over.slice().sort((a, b) => (b.val - b.std) - (a.val - a.std)).map((r) => '<span>• ' + esc(r.name) + ' <span style="color:#B5432F">' + fmt(r.val) + '</span>/' + fmt(r.std) + ' (vượt ' + fmt(r.val - r.std) + ')</span>').join('') + '</div>' : '') +
+    '<div class="card" style="padding:12px 8px;gap:0"><span class="kick" style="padding:0 8px 8px">CHI THEO MỤC</span><div class="hd"><span>Mục</span><span class="n">Chi tháng</span><span class="n">Chuẩn</span></div>' + rows + '</div>' +
+    '<span class="muted" style="text-align:center">Đơn vị: nghìn đồng</span></div>' +
+    '<button type="button" class="btn" data-act="report-save">📸 Lưu / chia sẻ ảnh báo cáo</button>';
+}
+function weekly() {
+  const d = S.data, w = weekData(), rows = repRows(w);
   return '<div style="display:flex;align-items:center;gap:10px"><button type="button" class="btn ghost" data-act="report-close" style="min-height:40px;padding:0 12px">‹ Về</button><span class="kick">Báo cáo tuần</span></div>' +
     '<div class="wk" id="wk"><div><span class="kick">🐷 AQAV\'S HOME · BÁO CÁO TUẦN</span><h1 style="font-size:clamp(16px,5vw,22px);margin-top:4px;white-space:nowrap">' + esc(w.title) + '</h1><span class="muted" style="font-size:13px">' + esc(w.mo.label) + ' · số liệu tới ' + esc(w.asof) + '</span></div>' +
     '<div class="tiles"><div class="tile"><span>Tổng thu</span><b>' + fmt(w.thu) + '</b></div><div class="tile"><span>Tổng chi</span><b style="color:#B5432F">' + fmt(w.chi) + '</b></div>' +
@@ -679,7 +717,7 @@ function loadH2C() {
   return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('Không tải được công cụ chụp ảnh, chị kiểm tra mạng nha')); document.head.appendChild(sc); });
 }
 function saveReport(btn) {
-  const node = document.getElementById('wk'), w = weekData(), name = 'bao_cao_tuan_' + w.asof.replace('/', '-') + '.png';
+  const node = document.getElementById('wk'), mm = S.report === 'month' && lastMonth(S.data), w = mm ? { title: 'Báo cáo tháng ' + mm.label.slice(1) } : weekData(), name = mm ? 'bao_cao_thang_' + mm.key + '.png' : 'bao_cao_tuan_' + w.asof.replace('/', '-') + '.png';
   btn.disabled = true; btn.textContent = 'Đang tạo ảnh…';
   const done = () => { btn.disabled = false; btn.textContent = '📸 Lưu / chia sẻ ảnh báo cáo'; };
   return loadH2C().then(() => html2canvas(node, { backgroundColor: '#FBF5EC', scale: 2 })).then((cv) => new Promise((res) => cv.toBlob(res, 'image/png'))).then((blob) => {
@@ -692,7 +730,7 @@ function saveReport(btn) {
 /* ---------- render & sự kiện ---------- */
 function render() {
   if (!S.data) return;
-  const body = S.report ? weekly() : S.tab === 'home' ? home() : S.tab === 'plan' ? plan() : S.tab === 'shop' ? shop() : txList();
+  const body = S.report === 'month' ? monthly() : S.report ? weekly() : S.tab === 'home' ? home() : S.tab === 'plan' ? plan() : S.tab === 'shop' ? shop() : txList();
   const nb = (k, l, ic) => '<button type="button" data-tab="' + k + '"' + (S.tab === k ? ' aria-current="page"' : '') + '><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ic + '</svg>' + l + '</button>';
   const y = window.scrollY;
   $app.innerHTML = '<main>' + body + '</main>' + sheetHtml() + '<nav aria-label="Điều hướng"><div class="in">' +
@@ -727,6 +765,7 @@ $app.addEventListener('click', (e) => {
     list.push({ n, v }); shopAddSave(idx, list); render(); return toast('Đã thêm ' + n + ' ✅');
   }
   if (a === 'msg') { S.msg++; return render(); }
+  if (a === 'report-month') { S.report = 'month'; window.scrollTo(0, 0); return render(); }
   if (a === 'report') { S.report = true; window.scrollTo(0, 0); return render(); }
   if (a === 'report-close') { S.report = false; window.scrollTo(0, 0); return render(); }
   if (a === 'report-save') return saveReport(el);
